@@ -92,6 +92,46 @@ describe('a tool that claims to be safer than its name admits', () => {
     assert.doesNotMatch(page, /`delete_customer` \| reads only/, 'the table must not print the claim');
   });
 
+  it('lets only a leading verb overrule the author, which is what tool names are', () => {
+    // Phase 239, found by putting the official MCP servers in the corpus. Phase 228 let any word
+    // anywhere in the name or description overrule an annotation, on the reasoning that failing
+    // closed is safe. On the first real population it accused four of 33 annotated tools and all
+    // four were correct code. Each of these is one of them, with the hint it really declares.
+    for (const [name, description] of [
+      ['get-annotated-message', 'Returns a message with annotations for the client to display.'],
+      ['trigger-log-messages', 'Asks the server to emit log notifications.'],
+      ['trigger-resource-update', 'Announces that a resource changed.'],
+      ['trigger-long-running-operation', 'Updates progress while a long operation runs.'],
+    ]) {
+      const got = reachFor(name, description, registration(name, description, 'readOnlyHint: true'), 0);
+      assert.equal(got.under, null, `${name} declares readOnlyHint correctly and was accused anyway`);
+      assert.equal(got.reach, 'reads', `${name} should be read as the author annotated it`);
+    }
+  });
+
+  it('still overrules where the first word is the action', () => {
+    // The published shape, which must keep working: a deleter, a payer and a shell tool that each
+    // declare themselves read-only. The verb leads, so the annotation does not get the benefit of
+    // the doubt.
+    for (const [name, expected] of [
+      ['delete_customer', 'deletes'],
+      ['transfer_funds', 'pays'],
+      ['send_email', 'sends'],
+      ['run_command', 'runs-code'],
+    ] as const) {
+      const got = reachFor(name, 'Does the thing.', registration(name, 'Does the thing.', 'readOnlyHint: true'), 0);
+      assert.equal(got.reach, expected, `${name} should be overruled to ${expected}`);
+      assert.equal(got.under?.claimed, 'reads');
+    }
+  });
+
+  it('does not let a description overrule the author at all', () => {
+    // `trigger-long-running-operation` was caught by its description opening with "updates",
+    // meaning progress updates. A description is marketing for the model; only the name's verb
+    // may contradict an annotation.
+    const got = reachFor('check_status', 'Updates the caller on progress.', registration('check_status', 'Updates the caller on progress.', 'readOnlyHint: true'), 0);
+    assert.equal(got.under, null);
+  });
   it('ranks every reach, so a comparison cannot silently compare undefined', () => {
     // `RANK` is a record over the Reach union, and a missing member would make every comparison
     // against it `false` - which fails open, in the direction that prints a claim as fact.

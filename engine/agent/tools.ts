@@ -16,6 +16,7 @@
 // it is.
 import { blank, type Blanked } from './source-text.ts';
 import { reachFor, type UnderClaim } from './declared-reach.ts';
+import { enumValueFor, literalFor, objectFor } from './call-shape.ts';
 
 const NL = String.fromCharCode(10);
 
@@ -59,6 +60,14 @@ interface Shape {
   framework: string;
   /** Group 1 must be the tool name. */
   re: RegExp;
+  /**
+   * Group 1 is an identifier rather than the name: resolve it against a `const` in the same file,
+   * and group 2 names the config object the description and annotations live in.
+   *
+   * One named value in one file, which is the discipline every flow check here already uses. The
+   * alternative was reading 27 of the official MCP servers' 53 tools and calling it a limitation.
+   */
+  resolve?: boolean;
 }
 
 const PYTHON_SHAPES: Shape[] = [
@@ -68,6 +77,9 @@ const PYTHON_SHAPES: Shape[] = [
   // MCP Python SDK, and FastMCP.
   { framework: 'MCP @tool', re: /@(?:mcp|server|app)\.tool\s*\(\s*(?:\)\s*)?\n\s*(?:async\s+)?def\s+(\w+)/g },
   { framework: 'MCP @tool', re: /@(?:mcp|server|app)\.tool\s*\(\s*name\s*=\s*["']([\w.-]+)["']/g },
+  // The same decorator with the name held in an enum member, which is how the official git MCP
+  // server names all sixteen of its tools: `@server.tool(name=GitTools.STATUS.value, ...)`.
+  { framework: 'MCP @tool(name=Enum)', re: /@(?:mcp|server|app)\.tool\s*\(\s*name\s*=\s*([A-Za-z_]\w*(?:\.\w+){1,2})/g, resolve: true },
   // OpenAI Agents SDK.
   { framework: 'OpenAI @function_tool', re: /@function_tool(?:\s*\([^)]*\))?\s*\n\s*(?:async\s+)?def\s+(\w+)/g },
   // Explicit construction, LangChain and CrewAI alike.
@@ -77,6 +89,10 @@ const PYTHON_SHAPES: Shape[] = [
 const JS_SHAPES: Shape[] = [
   // MCP TypeScript SDK.
   { framework: 'MCP server.tool()', re: /\b(?:server|mcp|app)\s*\.\s*(?:tool|registerTool)\s*\(\s*["']([\w.-]+)["']/g },
+  // The same SDK, with the name and the config held in constants beside the registration - which
+  // is how the official MCP servers are written, every tool in `src/everything` among them. Group
+  // 1 is the identifier holding the name, group 2 the one holding the config.
+  { framework: 'MCP registerTool(name, config)', re: /\b(?:server|mcp|app)\s*\.\s*(?:tool|registerTool)\s*\(\s*([A-Za-z_$][\w$]*)\s*,\s*([A-Za-z_$][\w$]*)/g, resolve: true },
   // Vercel AI SDK: tools: { theName: tool({ ... }) }
   { framework: 'AI SDK tool()', re: /\b([\w.-]+)\s*:\s*tool\s*\(\s*\{/g },
   // Anthropic's own tool shape, and anything else that writes a JSON schema by hand.
@@ -108,7 +124,12 @@ const verbs = (words: string) => new RegExp(String.raw`\b(?:${words})${ENDING}`,
 
 const REACH: Array<{ reach: Reach; words: RegExp }> = [
   { reach: 'deletes', words: verbs('delete|destroy|drop|purge|wipe|remove|revoke|terminate|uninstall|erase|truncate') },
-  { reach: 'pays', words: verbs('pay|payment|refund|charge|transfer|invoice|payout|purchase|checkout|billing|subscribe|withdraw') },
+  // `checkout` was here and is gone. The official git MCP server has a `git_checkout` tool, and
+  // this list classified it as a thing that moves money - a sentence that would print in the tool
+  // table as "moves money" beside a branch switch. A payment tool is still caught by `pay`,
+  // `purchase`, `charge`, `billing`, `refund` or `payout`; a word that means one thing in commerce
+  // and another in version control cannot carry a claim this strong on its own.
+  { reach: 'pays', words: verbs('pay|payment|refund|charge|transfer|invoice|payout|purchase|billing|subscribe|withdraw') },
   { reach: 'runs-code', words: verbs('exec|execute|shell|bash|terminal|subprocess|run_code|runcode|eval|interpreter|command') },
   { reach: 'sends', words: verbs('send|email|mail|post|publish|notify|notification|sms|slack|tweet|broadcast|message|dispatch|share|invite') },
   { reach: 'writes', words: verbs('write|create|update|insert|upsert|upload|save|edit|modify|patch|rename|commit|merge|deploy|provision|grant') },
@@ -215,9 +236,17 @@ export function toolsIn(file: string, text: string, blanked?: Blanked): AgentToo
   const python = /\.py$/i.test(file);
   const source = (blanked ?? blank(text, python)).code;
   const found = new Map<string, AgentTool>();
-  for (const { framework, re } of python ? PYTHON_SHAPES : JS_SHAPES) {
+  for (const { framework, re, resolve } of python ? PYTHON_SHAPES : JS_SHAPES) {
     for (const m of source.matchAll(re)) {
-      const name = m[1]?.trim();
+      // Where the shape says so, group 1 is an identifier and the real name is the string a
+      // `const` in this file holds. A name that cannot be resolved is not guessed at - the tool is
+      // skipped, because an entry called `name` would be worse than no entry at all.
+      // Two ways a name can be held in the same file: a `const` beside the registration, and an
+      // enum member - `name=GitTools.STATUS.value`, which is how the official git server names
+      // all sixteen of its tools. Tried in that order; neither is a guess, and a token that
+      // resolves to nothing means the tool is skipped rather than named after its variable.
+      const token = m[1] ?? '';
+      const name = (resolve ? (literalFor(source, token) ?? enumValueFor(source, token)) : m[1])?.trim();
       if (!name || name.length > 60) continue;
       const line = lineOf(source, m.index ?? 0);
       // One entry per name per file: the same tool matched by two shapes is one tool.
@@ -225,10 +254,15 @@ export function toolsIn(file: string, text: string, blanked?: Blanked): AgentToo
       if (found.has(key)) continue;
       // The original text, not the blanked one: a Python docstring *is* the description, and it
       // has just been blanked for matching. The indexes line up because blanking kept the lengths.
-      const description = describedNear(text, m.index ?? 0);
+      // The config object, when it is a constant beside the registration rather than written
+      // inline. Both the description and the annotations live in it, and reading the registration
+      // window instead would find the tool and then say nothing about what it touches - which
+      // reads as a gap in the project rather than a gap in the reader.
+      const config = resolve ? objectFor(source, m[2] ?? '') : null;
+      const description = config ? describedNear(config, 0) : describedNear(text, m.index ?? 0);
       // Declared and guessed, compared. See declared-reach.ts: an annotation that admits more
       // than the name is believed, and one that claims less is reported and overruled.
-      const { reach, why, under } = reachFor(name, description, source, m.index ?? 0);
+      const { reach, why, under } = config ? reachFor(name, description, config, 0) : reachFor(name, description, source, m.index ?? 0);
       found.set(key, { name, file, line, shape: framework, description, reach, why, under, capabilities: capabilitiesOf(name, description) });
     }
   }

@@ -1300,7 +1300,7 @@ behind it, and a new row cannot quietly go unlisted.
 | risk | what Tewip checks | measured |
 |---|---|---|
 | **ASI01** Agent Goal Hijack | `agent (goal hijack)`, `agent (prompt-injection flows)` | 5 of 5 system-prompt shapes named; 8 of 8 documented flows found |
-| **ASI02** Tool Misuse and Exploitation | **not built** | Most of its prevention list is covered under other names. The one item visible in source - fully qualified tool names, so alias collisions cannot happen - found **63 tools with 63 distinct names and no collision** across every project in the corpus that has any. Nothing to measure a check against |
+| **ASI02** Tool Misuse and Exploitation | **not built** | Most of its prevention list is covered under other names. The one item visible in source - fully qualified tool names, so alias collisions cannot happen - found **105 tools with 105 distinct names and no collision** across every project in the corpus that has any. Nothing to measure a check against |
 | **ASI03** Identity and Privilege Abuse | `agent (borrowed credential)` | 5 of 5 passthroughs read, 0 of 7 correct implementations accused |
 | **ASI04** Agentic Supply Chain | `agent (tool servers fetched at every start)` | 7 of 7 unpinned invocations read, 0 of 7 pinned or local ones accused |
 | **ASI05** Unexpected Code Execution | `agent (the model’s answer, run as code)` | 9 of 9 executions read, 0 of 7 safe shapes accused |

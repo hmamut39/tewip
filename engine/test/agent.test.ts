@@ -306,6 +306,87 @@ describe('the report', () => {
     assert.ok(names.length >= 18, `this test read ${names.length} tools, which means it has stopped finding them rather than that they are gone`);
   });
 
+  // Phase 239. How the official MCP servers write every tool in `src/everything`: the name and
+  // the config in constants beside the registration. 25 of that repository's 69 tools are this
+  // shape, and sabotage proved nothing tested it - removing the resolver changed no answer.
+  it('resolves a tool name and its config from constants in the same file', () => {
+    const root = project({
+      'echo.ts':
+        'const name = "echo";' + NL +
+        'const config = {' + NL +
+        '  title: "Echo Tool",' + NL +
+        '  description: "Echoes back the input string",' + NL +
+        '  annotations: { readOnlyHint: true },' + NL +
+        '};' + NL +
+        'server.registerTool(name, config, async (args) => ({}));',
+    });
+    const [tool] = scanAgent(root).tools;
+    assert.ok(tool, 'the name is a const in this file, which is one named value in one body');
+    assert.equal(tool.name, 'echo');
+    // The config matters as much as the name: without it the tool is found and then described as
+    // saying nothing about what it touches, which reads as a gap in the project not the reader.
+    assert.match(tool.description, /Echoes back/);
+    assert.equal(tool.reach, 'reads', 'the annotation lives in the config object, not in the registration window');
+  });
+
+  it('takes the enum it was told, not the first one in the file', () => {
+    // Two enums, and the wrong one holds a different value for the same member name. A resolver
+    // that took the first class it found would name this tool `prompt_status` - plausible, wrong,
+    // and impossible to notice from the report. Sabotage found that nothing tested it.
+    const root = project({
+      'server.py':
+        'class PromptTools(str, Enum):' + NL +
+        '    STATUS = "prompt_status"' + NL +
+        '' + NL +
+        'class GitTools(str, Enum):' + NL +
+        '    STATUS = "git_status"' + NL +
+        '' + NL +
+        '@server.tool(' + NL +
+        '    name=GitTools.STATUS.value,' + NL +
+        '    description="Shows the working tree status",' + NL +
+        ')' + NL +
+        'async def status():' + NL +
+        '    pass',
+    });
+    const names = scanAgent(root).tools.map((t) => t.name);
+    assert.deepEqual(names, ['git_status'], 'the class named in the reference is the one that holds the value');
+  });
+
+  it('names no tool when the constant is not in this file', () => {
+    // A value crossing a file boundary is not followed anywhere in this project, and a tool
+    // entry called `name` would be worse than no entry.
+    const root = project({ 'reg.ts': 'server.registerTool(name, config, h);' });
+    assert.deepEqual(scanAgent(root).tools, []);
+  });
+
+  // Phase 239, found by reading the official git MCP server's fourteen tools once Tewip could
+  // see them. A word that means one thing in commerce and another in version control cannot
+  // carry a claim as strong as "moves money" on its own.
+  it('does not call a branch switch a payment', () => {
+    const root = project({
+      'server.py': '@server.tool(' + NL + '    name=GitTools.CHECKOUT.value,' + NL + '    description="Switches branches",' + NL + ')' + NL + 'async def checkout():' + NL + '    pass',
+    });
+    const tools = scanAgent(root).tools;
+    const found = tools.find((t) => t.name === 'git_checkout');
+    assert.equal(found, undefined, 'without the enum in this file there is nothing to resolve, so nothing is named');
+    // And with the enum present, the name resolves and the reach is not a payment.
+    const withEnum = project({
+      'server.py':
+        'class GitTools(str, Enum):' + NL +
+        '    CHECKOUT = "git_checkout"' + NL +
+        '' + NL +
+        '@server.tool(' + NL +
+        '    name=GitTools.CHECKOUT.value,' + NL +
+        '    description="Switches branches",' + NL +
+        ')' + NL +
+        'async def checkout():' + NL +
+        '    pass',
+    });
+    const resolved = scanAgent(withEnum).tools.find((t) => t.name === 'git_checkout');
+    assert.ok(resolved, 'the enum member names the tool, which is how the official git server writes all sixteen');
+    assert.notEqual(resolved.reach, 'pays', 'a git checkout does not move money');
+  });
+
   it('says what it looked for when it finds nothing', () => {
     const page = renderAgent({ tools: [], injections: [], poisoned: [], borrowed: [], executes: [], toothless: [], hangs: [], doors: [], guards: [], filesRead: 9, emptyBudget: null, config: { read: [], findings: [], servers: [], hasAllowList: false, hasEnforcedHook: false }, coverage: [], evals: { frameworks: [], files: [] } }, '.');
     assert.match(page, /No tool definitions were found in 9 file/);

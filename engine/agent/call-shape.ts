@@ -195,3 +195,82 @@ export function restOfBody(code: string, at: number, python: boolean): string {
   }
   return code.slice(at);
 }
+
+/**
+ * The string a `const` in this file holds, when it holds a plain one.
+ *
+ * For a tool registered as `server.registerTool(name, config, handler)` with `const name = "echo"`
+ * twenty lines above it. That is one named value in one file, which is the same discipline every
+ * flow check here uses - and until Phase 239 it was the difference between reading 27 of the
+ * official MCP servers' tools and reading all 53. The 27 missing ones were the whole
+ * `src/everything` server, every tool in it written exactly this way.
+ *
+ * `export const` as well as `const`, because a tool module usually exports its own name.
+ *
+ * The length bound on the literal is not load-bearing and sabotage says so: `toolsIn` rejects
+ * any name over sixty characters itself, so widening this one changes no answer. It stays as a
+ * stop on a pathological literal in a file this never chose to read, and is noted as such
+ * rather than left looking like a guard somebody is relying on.
+ */
+export function literalFor(code: string, name: string): string | null {
+  const m = new RegExp(String.raw`(?:export\s+)?(?:const|let|var)\s+${name}\s*(?::\s*[\w<>[\].|' ]+\s*)?=\s*["'` + '`' + String.raw`]([^"'` + '`' + String.raw`]{1,60})["'` + '`' + String.raw`]`).exec(code);
+  return m ? m[1].trim() : null;
+}
+
+/**
+ * The object literal a `const` in this file holds, as text, with its braces.
+ *
+ * The same shape one argument along: `const config = { title, description, inputSchema,
+ * annotations: { readOnlyHint: true } }`. Without it, resolving the name alone would find the tool
+ * and then describe it as "neither its name nor its description says what it does to the world" -
+ * a tool read but not understood, which is worse than a tool missed because it looks like a gap in
+ * the project rather than a gap in the reader.
+ */
+export function objectFor(code: string, name: string): string | null {
+  const at = new RegExp(String.raw`(?:export\s+)?(?:const|let|var)\s+${name}\s*(?::\s*[\w<>[\].|' ]+\s*)?=\s*\{`).exec(code);
+  if (!at) return null;
+  const open = code.indexOf('{', at.index);
+  let depth = 0;
+  for (let i = open; i < code.length && i < open + WINDOW; i += 1) {
+    const ch = code[i];
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return code.slice(open, i + 1);
+    }
+  }
+  return null;
+}
+
+/**
+ * The string an enum member holds, for a reference like `GitTools.STATUS.value`.
+ *
+ * The official git MCP server names all sixteen of its tools this way:
+ *
+ *     class GitTools(str, Enum):
+ *         STATUS = "git_status"
+ *     ...
+ *     @server.tool(name=GitTools.STATUS.value, ...)
+ *
+ * Two hops, and both inside one file - the class and the registration - which is the same
+ * discipline as resolving a `const`. Without it those sixteen were invisible, and the repository
+ * read as having 52 tools out of 68.
+ *
+ * The class is found by name rather than assumed to be the only one, because a file may hold
+ * several enums and taking the first would attach the wrong value to the right name.
+ */
+export function enumValueFor(code: string, reference: string): string | null {
+  const parts = reference.replace(/\.value$/, '').split('.');
+  if (parts.length !== 2) return null;
+  const [cls, member] = parts;
+  if (!/^[A-Za-z_]\w*$/.test(cls) || !/^[A-Za-z_]\w*$/.test(member)) return null;
+  const at = new RegExp(String.raw`class\s+${cls}\s*\([^)]*\)\s*:`).exec(code);
+  if (!at) return null;
+  // The class body ends at the next line starting in the first column, which is where Python says
+  // the block ended. Crude in the safe direction: a member outside the block is not read.
+  const body = code.slice(at.index + at[0].length);
+  const ends = /\n(?=\S)/.exec(body);
+  const block = ends ? body.slice(0, ends.index) : body;
+  const held = new RegExp(String.raw`^\s*${member}\s*=\s*["']([^"']{1,60})["']`, 'm').exec(block);
+  return held ? held[1].trim() : null;
+}

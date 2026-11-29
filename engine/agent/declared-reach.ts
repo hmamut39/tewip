@@ -47,6 +47,17 @@ export const RANK: Record<Reach, number> = {
   'not-sure': 7,
 };
 
+/**
+ * A verb that cannot mean anything but acting, when it is the first word of a tool's name.
+ *
+ * Deliberately shorter than `REACH`'s word lists, and first-word-only, because this list is the
+ * only thing permitted to call an author's own annotation a lie. `update`, `message`, `commit`,
+ * `share` and `notify` are **not** here: each of them appears in the middle of the name of a
+ * perfectly read-only tool, which is how four of the official MCP servers' tools came to be
+ * accused. `get`, `list`, `read`, `trigger` and `toggle` are not actions on the world.
+ */
+const ACTS = /^(?:delete|destroy|drop|purge|wipe|erase|truncate|remove|revoke|terminate|uninstall|pay|refund|charge|transfer|payout|withdraw|purchase|exec|execute|run|shell|eval|send|email|publish|deploy|provision|grant|write|create|insert|upsert|upload|save|edit|modify|rename|merge)$/;
+
 /** A claim a tool makes about itself that its own name does not support. */
 export interface UnderClaim {
   /** What the annotation said. */
@@ -109,6 +120,29 @@ export function reachFor(name: string, description: string, source: string, from
   // declared-reach.test.ts that `not-sure` ranks last - so if that order is ever disturbed, the
   // test says so rather than nocodb's `linkRecords` quietly being accused.
   if (RANK[declared.reach] <= RANK[guessed.reach]) return { ...declared, under: null };
+  // The name has to *lead* with the action before it may overrule a deliberate annotation.
+  //
+  // Phase 228 let any word anywhere in the name or description do it, on the reasoning that
+  // failing closed is the safe direction. The first real population proved otherwise. Of 33
+  // annotated tools in the official MCP servers, this accused **four**, and all four were correct:
+  //
+  //   - `get-annotated-message` and `trigger-log-messages` contain "message", which is in the
+  //     list of words that mean sending something. They return a message and send nothing.
+  //   - `trigger-resource-update` contains "update". Its own comment says it "announces that a
+  //     resource changed" - it emits a notification and modifies nothing.
+  //   - `trigger-long-running-operation` was caught by its *description* opening with "updates",
+  //     meaning progress updates.
+  //
+  // Each had `readOnlyHint: true`, written deliberately and correctly, and each was told it was
+  // lying. Accusing well-annotated reference code is the worst direction this check has, and a
+  // twelve per cent false-positive rate on its only real population is not a safe default.
+  //
+  // So: a tool name is a verb and then an object - `delete_customer`, `run_command`,
+  // `get_report` - and only the verb may contradict the author. That keeps every published case
+  // (LangChain's `exec`, Vanna's generated code, a `delete_` or `transfer_` tool declaring itself
+  // read-only) and drops all four of these, because they begin with `get` and `trigger`.
+  const verb = name.replace(/[_-]/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  if (!ACTS.test(verb)) return { ...declared, under: null };
   return {
     reach: guessed.reach,
     // Short, because the section that lists these explains the contradiction in full and this

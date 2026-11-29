@@ -11,7 +11,7 @@ export const AGENT_MEASURED: Confidence[] = [
   {
     check: 'agent',
     command: 'agent',
-    precision: '0 invented tools and 0 invented flows across 16,789 files of real code, pinned in the corpus. What it *misses* is pinned now too: in the official MCP servers repository it reads 27 of about 53 tools, because the 27 in `src/everything` are registered through a wrapper as `registerTool(name, ...)` where the name is a constant exported from that tool’s own module - a value crossing a file boundary, which this project does not follow anywhere',
+    precision: '0 invented tools and 0 invented flows across 16,789 files of real code, pinned in the corpus. It reads 69 of the official MCP servers’ tools, which is all of them bar a handful whose names are not written down anywhere a reader can find: a name held in a `const` beside the registration resolves, and so does one held in an enum member (`name=GitTools.STATUS.value`, how the git server names all fourteen of its tools). Both are one named value in one file. **That repository also found the two worst false positives this check has had** - four correctly annotated tools accused of lying because a weak word anywhere in a name could overrule an author, and `git_checkout` classified as a tool that moves money',
     pinnedIn: ['mcp-servers', 'n8n', 'nocodb', 'immich', 'saleor', 'gin'],
     recall: '10 of 10 tool shapes read, 0 of 4 decoys invented',
     from: 'eval/agent-recall.ts',
@@ -35,7 +35,7 @@ export const AGENT_MEASURED: Confidence[] = [
     asi: 'ASI09',
     command: 'agent',
     precision:
-      '0 of 33 real annotated tools accused. The population is small and is stated rather than dressed up: across the corpus and this repository, 63 tools are read, 36 carry a declared hint, and 33 of those also have a name or description that says something the hint could contradict. None of them does. Those numbers nearly tripled on 2026-11-29 when the official MCP servers repository joined the corpus: it annotates properly - `delete_entities` declares destructive, `read_file` declares read-only - which is what gives this check its first real population instead of a planted one. The figure that matters more is the direction - an annotation admitting *more* than its name is still believed, and nocodb’s `deleteRecords` and `linkRecords` are decoys proving it',
+      '0 of 47 real annotated tools accused. The population is small and is stated rather than dressed up: across the corpus and this repository, 105 tools are read, 59 carry a declared hint, and 47 of those also have a name or description that says something the hint could contradict. None of them does. That population was 13 before 2026-11-29, when the official MCP servers repository joined the corpus and the tool reader learned to resolve a name held in a `const` or an enum member beside its registration: it annotates properly - `delete_entities` declares destructive, `read_file` declares read-only - which is what gives this check its first real population instead of a planted one. The figure that matters more is the direction - an annotation admitting *more* than its name is still believed, and nocodb’s `deleteRecords` and `linkRecords` are decoys proving it',
     pinnedIn: ['mcp-servers', 'n8n', 'nocodb', 'immich', 'saleor', 'gin'],
     recall: '5 of 5 laundered claims read, 0 of 8 honest annotations accused',
     from: 'eval/claim-recall.ts',

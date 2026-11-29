@@ -11,7 +11,7 @@
 // about something else), or code was read as prose (a glob containing `/*`).
 import assert from 'node:assert/strict';
 import { ANY_SOURCE, SOURCES, promptFlows as promptFlowsOf } from '../agent/prompt-flow.ts';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -24,6 +24,8 @@ import { promptFlows } from '../agent/prompt-flow.ts';
 import { scanConfig } from '../agent/claude-config.ts';
 import { coverageOf, evalEvidence } from '../agent/tool-tests.ts';
 import { renderAgent, scanAgent } from '../agent/agent-command.ts';
+import { sharedNameSection, sharedNames } from '../agent/same-name.ts';
+import { NOT_MEASURED } from '../evidence/confidence.ts';
 
 const NL = String.fromCharCode(10);
 const names = (tools: AgentTool[]) => tools.map((t) => t.name).sort();
@@ -1050,5 +1052,139 @@ describe('text that reaches the system prompt', () => {
     // mistake here can never lose one.
     const turn = promptFlowsOf('g.py', ['def b(url):', PY, '    messages=[{"role": "user", "content": f"{page}"}]'].join(NL));
     assert.equal(turn.length, 1, 'a turn is still reported');
+  });
+});
+
+// Phase 242: the one item on OWASP ASI02's prevention list a file reader can honestly reach.
+//
+// Built as a stated fact rather than a verdict, and the measurement is the argument: four names are
+// used twice across the seventeen pinned repositories plus this one, three of them a real ambiguity
+// and one of them not, from evidence that looks identical in the source. A verdict wrong a quarter
+// of the time about whether two tools clash is not a finding.
+describe('two tools, one name', () => {
+  const tool = (name: string, file: string, line: number, reach: AgentTool['reach']): AgentTool => ({
+    name, file, line, reach, shape: 'test', description: '', why: 'test', capabilities: [],
+  });
+
+  it('states a name used by two declarations in two files', () => {
+    const shared = sharedNames([
+      tool('Google Search', 'serpapi_tool.py', 25, 'reads'),
+      tool('Google Search', 'serply_tool.py', 18, 'reads'),
+      tool('scrape', 'other.py', 3, 'reads'),
+    ]);
+    assert.equal(shared.length, 1);
+    assert.equal(shared[0]?.name, 'Google Search');
+    assert.equal(shared[0]?.agree, true, 'both read, so there is no sharper thing to say about them');
+  });
+
+  // The guard, and the reason this module exists as its own file rather than four lines in the
+  // renderer. Two matches at one `file:line` are one registration that two framework shapes both
+  // matched - this tool double-counting - and printing it as "two tools share a name" would be a
+  // bug in Tewip, dressed as a fact about somebody's code. No repository in the corpus does this
+  // today, which is exactly why it is written now: the next shape added to tool-shapes.ts is the
+  // one that overlaps an older one, and it arrives for a project whose tools are being read for
+  // the first time, where nobody is checking this section.
+  it('says nothing about one declaration that two shapes both matched', () => {
+    assert.deepEqual(
+      sharedNames([
+        tool('registerTool', 'server.ts', 40, 'writes'),
+        tool('registerTool', 'server.ts', 40, 'writes'),
+      ]),
+      [],
+    );
+  });
+
+  it('counts a declaration matched twice once, and still states the pair', () => {
+    const shared = sharedNames([
+      tool('browser_exec', 'cli.py', 225, 'runs-code'),
+      tool('browser_exec', 'cli.py', 225, 'runs-code'),
+      tool('browser_exec', 'mcp/cli_mcp.py', 516, 'runs-code'),
+    ]);
+    assert.equal(shared.length, 1);
+    assert.equal(shared[0]?.tools.length, 2, 'two places, not three declarations');
+  });
+
+  // The only version of this with teeth: the name a person approves does not tell them which of
+  // the two they approved. Nothing in the corpus has it, so this branch rests on the fixture and
+  // the comment in same-name.ts says so.
+  it('leads with the pair that do not reach the same distance', () => {
+    const page = sharedNameSection([
+      tool('sync', 'read.ts', 10, 'reads'),
+      tool('sync', 'write.ts', 20, 'destructive'),
+    ]).join(NL);
+    assert.match(page, /do not reach the same distance/);
+    assert.match(page, /has not been told which one they are approving/);
+    assert.match(page, /This is a fact, not a finding/);
+  });
+
+  it('does not reach for the approval wording when both reach alike', () => {
+    const page = sharedNameSection([
+      tool('Google Search', 'serpapi.py', 25, 'reads'),
+      tool('Google Search', 'serply.py', 18, 'reads'),
+    ]).join(NL);
+    assert.match(page, /This is a fact, not a finding/);
+    assert.doesNotMatch(page, /do not reach the same distance/);
+    assert.doesNotMatch(page, /has not been told which one they are approving/);
+  });
+
+  it('prints no section at all when every name is used once', () => {
+    assert.deepEqual(sharedNameSection([tool('a', 'a.ts', 1, 'reads'), tool('b', 'b.ts', 1, 'reads')]), []);
+  });
+
+  // Found by printing it. The section listed the raw `runs-code` under a table that said "runs code
+  // or a shell command" - one fact in two vocabularies, in a document somebody signs off against.
+  // REACH_READS moved to tools.ts beside the type it describes, because two files render a reach now.
+  it('names a reach in the same words the tool table uses', () => {
+    const page = sharedNameSection([
+      tool('x', 'a.py', 1, 'runs-code'),
+      tool('x', 'b.py', 2, 'runs-code'),
+    ]).join(NL);
+    assert.match(page, /runs code or a shell command/);
+    assert.doesNotMatch(page, /- runs-code /, 'the raw reach value reached the page');
+  });
+
+  // The three numbers the ASI02 entry in confidence.ts publishes, re-derived.
+  //
+  // That entry says 232 tools, 228 distinct names and four names used twice, and nothing checked
+  // any of the three: the eight measured agent rows are re-derived by confidence-is-current.test.ts
+  // from their `eval/*-recall.ts` harness, and ASI02 has no harness because it accuses nothing. So
+  // the one row in that file arrived at by addition was the one row nobody could catch drifting -
+  // and a counted README claim drifting is a defect this project has already found four times.
+  // The addends are each pinned somewhere: the corpus pins its repositories, and the test above
+  // pins this repository's own 18.
+  it('re-derives the 232 tools, 228 names and four pairs that the ASI02 entry publishes', () => {
+    const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'corpus', 'expected.json'), 'utf8')) as {
+      repos: Array<{ checks: Array<{ command: string; expect: Record<string, number> }> }>;
+    };
+    let tools = scanAgent(join(import.meta.dirname, '..', '..')).tools.length;
+    let distinct = tools;
+    let shared = 0;
+    for (const repo of manifest.repos) {
+      for (const check of repo.checks) {
+        if (check.command !== 'agent') continue;
+        tools += check.expect.tools ?? 0;
+        distinct += check.expect['distinct-tool-names'] ?? 0;
+        shared += check.expect['shared-tool-names'] ?? 0;
+      }
+    }
+    const asi02 = NOT_MEASURED.find((m) => m.asi === 'ASI02')?.why ?? '';
+    assert.ok(asi02.includes(`**${tools} tools, ${distinct} distinct names**`), `confidence.ts publishes a tool count that no longer adds up: the corpus plus this repository hold ${tools} tools and ${distinct} distinct names`);
+    assert.equal(tools - distinct, shared, 'a name used twice in one place would make these disagree, which is this tool double-counting rather than a fact about any project');
+    assert.equal(shared, 4, `confidence.ts says four names are used twice and the pins now add to ${shared}`);
+    assert.ok(asi02.includes('four names are used twice'), 'the ASI02 entry no longer states how many names are used twice');
+  });
+
+  // End to end, in the shape CrewAI actually ships: two tool classes in two files whose Pydantic
+  // `name` fields carry one display name.
+  it('reaches the report from two real tool declarations', () => {
+    const body = (name: string) =>
+      'class ASearchTool(BaseTool):' + NL +
+      `    name: str = "${name}"` + NL +
+      '    description: str = "Search the web for a query."' + NL;
+    const root = project({ 'serpapi.py': body('Google Search'), 'serply.py': body('Google Search') });
+    const page = renderAgent(scanAgent(root), root);
+    assert.match(page, /## Two tools, one name/);
+    assert.match(page, /`Google Search`/);
+    assert.match(page, /This is a fact, not a finding/);
   });
 });

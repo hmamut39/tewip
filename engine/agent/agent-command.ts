@@ -2,14 +2,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-
-import { CAPABILITY_MEANS, FRAMEWORKS_READ, IRREVERSIBLE, trifectaIn, type AgentTool, type Capability, type Reach } from './tools.ts';
+import { CAPABILITY_MEANS, FRAMEWORKS_READ, IRREVERSIBLE, REACH_READS, trifectaIn, type AgentTool, type Capability, type Reach } from './tools.ts';
 import { type PromptFlow } from './prompt-flow.ts';
 import { flowSections } from './agent-flows-report.ts';
 import { configSection, type ConfigScan } from './claude-config.ts';
 import { coverageSection, type EvalEvidence, type ToolCoverage } from './tool-tests.ts';
 import { GUARD_MEANS, GUARD_PREVENTS, type Guard, type GuardKind } from './guards.ts';
 import { changedSince, inventoryOf, renderInventory, type Inventory } from './inventory.ts';
+import { sharedNameSection } from './same-name.ts';
 
 import { scanAgent, type AgentScan } from './scan.ts';
 
@@ -37,19 +37,6 @@ export interface AgentCommand {
 export const INVENTORY_AT = 'tewip-agents.json';
 
 const NL = String.fromCharCode(10);
-
-const REACH_READS: Record<Reach, string> = {
-  destructive: 'cannot be undone',
-  deletes: 'deletes something',
-  pays: 'moves money',
-  sends: 'sends something out of the building',
-  'runs-code': 'runs code or a shell command',
-  writes: 'changes stored data',
-  reads: 'reads only',
-  'not-sure': '**not decided**',
-};
-
-
 
 export function renderAgent(scan: AgentScan, root: string): string {
   const { tools, injections, poisoned, borrowed, executes, toothless, hangs, doors, guards, filesRead, emptyBudget, config, coverage, evals } = scan;
@@ -144,6 +131,8 @@ export function renderAgent(scan: AgentScan, root: string): string {
     lines.push(`| \`${t.name}\` | ${REACH_READS[t.reach]} | ${t.file}:${t.line} |`);
   }
   lines.push('');
+
+  lines.push(...sharedNameSection(tools));
 
   if (risky.length > 0) {
     lines.push('## The ones that cannot be taken back', '');

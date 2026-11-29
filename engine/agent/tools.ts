@@ -27,6 +27,24 @@ const NL = String.fromCharCode(10);
 // word in somebody's mouth that their own description does not use.
 export type Reach = 'destructive' | 'deletes' | 'pays' | 'sends' | 'runs-code' | 'writes' | 'reads' | 'not-sure';
 
+/**
+ * How each reach reads to a person, in the words the report uses everywhere it names one.
+ *
+ * Here rather than in the renderer because two files render a reach now, and the second one printed
+ * the raw `runs-code` beside a table that said "runs code or a shell command" - the same fact in two
+ * vocabularies, in one document somebody signs off against.
+ */
+export const REACH_READS: Record<Reach, string> = {
+  destructive: 'cannot be undone',
+  deletes: 'deletes something',
+  pays: 'moves money',
+  sends: 'sends something out of the building',
+  'runs-code': 'runs code or a shell command',
+  writes: 'changes stored data',
+  reads: 'reads only',
+  'not-sure': '**not decided**',
+};
+
 export interface AgentTool {
   /**
    * Set when the tool declared itself safer than its own name admits. OWASP ASI09: the protocol

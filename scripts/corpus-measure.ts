@@ -12,6 +12,7 @@ import { findBarriers } from '../engine/access/access-command.ts';
 import { migrationsUnder, readMigration } from '../engine/schema/schema-command.ts';
 import { scanSecrets } from '../engine/secure/secrets.ts';
 import { scanAgent } from '../engine/agent/scan.ts';
+import { sharedNames } from '../engine/agent/same-name.ts';
 import { scanIac } from '../engine/iac/iac-command.ts';
 import { inventory } from '../engine/sbom/inventory.ts';
 import { imageContents } from '../engine/sbom/sbom-command.ts';
@@ -188,10 +189,18 @@ export function measure(command: Command, root: string, diff?: string): Expectat
       hangs: scan.hangs.length,
       // OWASP ASI02 asks for fully qualified tool names so that alias collisions cannot happen,
       // and says ambiguous tool resolution should fail closed. This is the number behind the
-      // decision not to build a check for it: where this equals `tools`, no name is declared
-      // twice, and it does across every repository here. A published measurement with nothing
-      // re-deriving it is the defect this project spends its phases on.
+      // decision not to build a verdict for it. It used to equal `tools` in every repository here,
+      // and that sentence was the measurement ASI02 was closed on; crewai and browser-use broke it
+      // on 2026-11-29. A published measurement with nothing re-deriving it is the defect this
+      // project spends its phases on, which is the only reason anybody found out.
       'distinct-tool-names': new Set(scan.tools.map((t) => t.name)).size,
+      // The same fact after the guard that makes it printable: a name used by two declarations in
+      // two *places*. Pinned separately from the subtraction above, because the two differ exactly
+      // where this tool is at fault rather than the project - a registration matched by two
+      // framework shapes raises `tools`, leaves `distinct-tool-names` alone, and must leave this
+      // alone too. Nothing in the corpus does that today, so this pin is the tripwire for the
+      // next shape added to tool-shapes.ts.
+      'shared-tool-names': sharedNames(scan.tools).length,
       guards: scan.guards.length,
     };
     for (const g of scan.guards) out[g.kind] = (out[g.kind] ?? 0) + 1;

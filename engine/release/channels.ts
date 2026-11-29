@@ -11,6 +11,8 @@
 // So the verdict here has three values, not two. `unverified` is the whole point of the file: a
 // channel nobody could read is not a channel that is up to date, and must never be rendered as one.
 
+import { sourceOf } from '../agent/server-pinning.ts';
+
 /** What a channel is expected to carry, and what it said. */
 export interface ChannelReading {
   name: string;
@@ -209,4 +211,39 @@ export function renderChannels(readings: ChannelReading[]): { text: string; behi
   lines.push('How each was asked:');
   for (const c of judged) lines.push(`  ${c.name}: ${c.asked}`);
   return { text: lines.join(String.fromCharCode(10)), behind: behind.length, unverified: unverified.length, waiting: waiting.length, stale: stale.length };
+}
+
+/**
+ * What is wrong with the published plugin regardless of which version it is on.
+ *
+ * Separated from the fetching so it can be tested, which is not a tidiness point: the pin
+ * comparison was wrong once in a way that mattered, and sabotaging it back changed no test,
+ * because the only code path to it went through two network calls.
+ *
+ * The distinction this encodes is the whole of it. A defect here **strips the channel's patience**,
+ * so it must be something that is wrong at any version - an unpinned server, a missing skill. The
+ * version gap is not one of those: a plugin published at 0.88.0 and pinning 0.88.0 is internally
+ * consistent and correct for what it is, and reporting that as content drift one minute after a
+ * 0.89.0 tag counted one problem twice and let the second copy do the damage.
+ *
+ * `publishedSkills` is null when the listing could not be read, which is not the same as a plugin
+ * with no skills missing and must not be reported as one.
+ */
+export function pluginDefects(
+  servers: Record<string, { command?: string; args?: string[] }> | undefined,
+  publishedVersion: string | null,
+  ourSkills: string[],
+  publishedSkills: string[] | null,
+): string[] {
+  const wrong: string[] = [];
+  for (const [name, spec] of Object.entries(servers ?? {})) {
+    const got = sourceOf(name, spec.command ?? '', (spec.args ?? []).join(' '), '');
+    if (got.how === 'fetched at every start') wrong.push(`.mcp.json ships \`${got.what}\`, which is not pinned`);
+    else if (got.pin && publishedVersion && got.pin !== publishedVersion) wrong.push(`.mcp.json pins ${got.pin} and its own manifest says ${publishedVersion}`);
+  }
+  if (publishedSkills) {
+    const missing = ourSkills.filter((s) => !publishedSkills.includes(s));
+    if (missing.length > 0) wrong.push(`skills/ is missing ${missing.join(', ')}`);
+  }
+  return wrong;
 }

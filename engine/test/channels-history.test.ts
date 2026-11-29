@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { changedSinceVersionSet } from '../../scripts/channels.ts';
+import { pluginDefects } from '../release/channels.ts';
 
 const NL = String.fromCharCode(10);
 const git = (args: string[], cwd: string) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -82,5 +83,41 @@ describe('a content check that cannot see the history', () => {
     // dropped again and the check would go back to lying.
     const workflow = readFileSync(join(import.meta.dirname, '..', '..', '.github', 'workflows', 'channels.yml'), 'utf8');
     assert.match(workflow, /fetch-depth:\s*0/, 'channels.yml must fetch the full history, or the content check can only ever refuse');
+  });
+});
+
+// Phase 231. Separated from the fetching so it can be tested at all: the pin was compared against
+// *our* version once, and sabotaging it back changed no test, because the only path to it ran
+// through two network calls. What these defects do is strip the channel's patience, so each one
+// has to be wrong at any version - not merely different from this checkout.
+describe('what is wrong with a published plugin whatever version it is on', () => {
+  const pinned = (args: string[]) => ({ tewip: { command: 'npx', args } });
+
+  it('reports an unpinned server, which is wrong at any version', () => {
+    const got = pluginDefects(pinned(['-y', 'tewip-ai@latest', 'mcp']), '0.33.0', [], []);
+    assert.equal(got.length, 1);
+    assert.match(got[0], /not pinned/);
+  });
+
+  it('says nothing about a plugin that is consistent with itself but behind us', () => {
+    // The case that mattered: published 0.88.0, pinning 0.88.0, one minute after our 0.89.0 tag.
+    // Correct for what it is, and the version gap is reported as a version gap elsewhere.
+    assert.deepEqual(pluginDefects(pinned(['-y', 'tewip-ai@0.88.0', 'mcp']), '0.88.0', [], []), []);
+  });
+
+  it('reports a pin that disagrees with the manifest beside it', () => {
+    const got = pluginDefects(pinned(['-y', 'tewip-ai@0.70.0', 'mcp']), '0.88.0', [], []);
+    assert.equal(got.length, 1);
+    assert.match(got[0], /pins 0\.70\.0 and its own manifest says 0\.88\.0/);
+  });
+
+  it('reports a skill that was never published', () => {
+    const got = pluginDefects(pinned(['-y', 'tewip-ai@0.88.0', 'mcp']), '0.88.0', ['a', 'b'], ['a']);
+    assert.deepEqual(got, ['skills/ is missing b']);
+  });
+
+  it('says nothing when the skill listing could not be read, rather than nothing-is-missing', () => {
+    // null is not an empty list. A listing that failed must not read as a plugin with every skill.
+    assert.deepEqual(pluginDefects(pinned(['-y', 'tewip-ai@0.88.0', 'mcp']), '0.88.0', ['a', 'b'], null), []);
   });
 });

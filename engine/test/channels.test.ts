@@ -150,6 +150,17 @@ describe('a channel that is behind and also wrong', () => {
     assert.match(v.says, /not pinned/);
   });
 
+  it('grants patience to a plugin that is one release behind and consistent with itself', () => {
+    // Phase 231. The pin used to be compared against *our* version, which turned the version gap
+    // into a second finding: a plugin published at 0.88.0, pinning 0.88.0, is internally
+    // consistent and right for what it is - and it was reported as content differing from this
+    // tree one minute after the 0.89.0 tag, which stripped the patience the gap had earned. One
+    // problem counted twice, with the second copy doing the damage. The pin is now compared
+    // against the manifest beside it, so what strips patience is a defect wrong at any version.
+    const v = judge(stale({ ageHours: 0.03, expected: '0.89.0', actual: '0.88.0', changedSince: undefined }));
+    assert.equal(v.verdict, 'waiting', 'a hand-published channel cannot have a release that is two minutes old');
+  });
+
   it('still grants patience to a fresh gap with nothing else wrong', () => {
     // The behaviour this must not break: npm is staged minutes after a tag and then waits for a
     // person, and calling that BEHIND on every release is how a check stops being read.

@@ -16,6 +16,7 @@
 // list of maybes gets switched off, and then somebody has written "we check for prompt injection"
 // on a form.
 import { gluedIn, sameBody } from '../taint/flow.ts';
+import { blank, type Blanked } from './source-text.ts';
 
 const NL = String.fromCharCode(10);
 
@@ -192,7 +193,19 @@ export const ANY_SOURCE = new RegExp(
   SOURCES.map((s) => `(?:${s.re.replace(/^\\w\*/, '').replace(/^\(\?:await\\s\+\)\?/, '')})`).join('|'),
 );
 
-export function promptFlows(file: string, text: string): PromptFlow[] {
+/**
+ * The flows in one file.
+ *
+ * Reads the blanked source rather than the raw text, which it did not until Phase 244. A framework
+ * documents itself by showing its own shapes being used, so a documentation-heavy library has every
+ * pattern here written out in its docstrings - and LangChain's `langchain_openai` class docstrings
+ * carry a complete example that fetches an image with `httpx.get(image_url).content` and puts it in
+ * a `HumanMessage`. Reported as two prompt-injection flows, in the most-read documentation in the
+ * ecosystem. `blank` could not be used here before, because it blanked a prompt template written as
+ * a triple-quoted value along with the docstrings; it tells them apart now.
+ */
+export function promptFlows(file: string, raw: string, blanked?: Blanked): PromptFlow[] {
+  const text = (blanked ?? blank(raw, /[.]py$/i.test(file))).code;
   // Nothing untrusted in this file means nothing to find, and asking that once is far cheaper than
   // the work it skips. `PROMPT` matches `content`, `input`, `template` and `.create(` - words that
   // appear constantly in ordinary code - and each match costs a statement scan plus eight source

@@ -21,6 +21,7 @@
 // switched off, and then somebody has written "we check for memory poisoning" on a form.
 import { sameBody } from '../taint/flow.ts';
 import { SOURCES } from './prompt-flow.ts';
+import { blank, type Blanked } from './source-text.ts';
 
 const NL = String.fromCharCode(10);
 
@@ -109,7 +110,14 @@ function passedInto(statement: string, writeText: string, name: string): string 
 
 }
 
-export function memoryFlows(file: string, text: string): MemoryFlow[] {
+/**
+ * The writes in one file.
+ *
+ * On the blanked source, for the reason promptFlows is: a library's own docstrings show its store
+ * being written to, because that is how a store is documented.
+ */
+export function memoryFlows(file: string, raw: string, blanked?: Blanked): MemoryFlow[] {
+  const text = (blanked ?? blank(raw, /[.]py$/i.test(file))).code;
   const found: MemoryFlow[] = [];
   const seen = new Set<string>();
   const assigned: Array<{ name: string; at: number; source: string; origin: string }> = [];
@@ -158,5 +166,17 @@ export function memoryFlows(file: string, text: string): MemoryFlow[] {
       });
     }
   }
-  return found;
+  // One finding per thing a reader can see.
+  //
+  // The `via:` key above is the *assignment's* position, so two assignments of the same name from
+  // the same kind of source, both in scope at one write, produced two findings a reader could not
+  // tell apart - identical file, line, source, origin, through, store and evidence. LangChain's
+  // `in_memory.py:498` is the case: `store.add_texts(texts=...)` reported twice. Every pinned
+  // repository has zero flow findings, so nothing in the corpus could ever have shown this.
+  const once = new Map<string, MemoryFlow>();
+  for (const f of found) {
+    const key = [f.file, f.line, f.source, f.origin, f.through, f.store, f.evidence].join('|');
+    if (!once.has(key)) once.set(key, f);
+  }
+  return [...once.values()];
 }

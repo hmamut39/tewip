@@ -139,8 +139,8 @@ export function scanAgent(root: string): AgentScan {
     // One blanking per file, shared by both readers.
     const blanked = blank(text, /\.py$/i.test(where));
     tools.push(...toolsIn(where, text, blanked));
-    injections.push(...promptFlows(where, text));
-    poisoned.push(...memoryFlows(where, text));
+    injections.push(...promptFlows(where, text, blanked));
+    poisoned.push(...memoryFlows(where, text, blanked));
     borrowed.push(...identityFlows(where, text));
     executes.push(...executionFlows(where, text, blanked));
     toothless.push(...toothlessGates(where, text, blanked));

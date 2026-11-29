@@ -10,7 +10,7 @@
 // that issues refunds is a question about the running graph, and this does not answer it - the
 // report says so in those words. The useful half is the other direction: when nothing anywhere in
 // a project asks a person anything, and the agent can delete and pay, that is not a maybe.
-import { blank, type Blanked } from './source-text.ts';
+import { type Blanked, blank, onAnImportLine } from './source-text.ts';
 
 const NL = String.fromCharCode(10);
 
@@ -57,7 +57,27 @@ export const GUARD_PREVENTS: Record<GuardKind, string> = {
  * against drift, it is a second thing to get wrong. The test beside this holds every key to its own
  * pattern instead, which is the guarantee the derivation was reaching for.
  */
-const PATTERNS: Array<{ kind: GuardKind; re: RegExp; keys: string[] }> = [
+const PATTERNS: Array<{
+  kind: GuardKind;
+  re: RegExp;
+  keys: string[];
+  /**
+   * True where an import line is the finding rather than a false reassurance.
+   *
+   * The distinction is between a dependency and an action, and it is why this is a flag rather
+   * than a blanket rule. A sandbox is an environment a project depends on, and in Python the
+   * library's name appears nowhere *but* the import: `from e2b_code_interpreter import Sandbox` is
+   * the only line in the file that says which sandbox this is, and the E2B case in
+   * eval/guard-cases.ts is written that way because that is what E2B's own quickstart says. Nobody
+   * imports a jailer by accident.
+   *
+   * Every other guard here is something the code *does* - a person asked, a ceiling set, a run
+   * marked as a rehearsal - and importing the helper that does it is not the doing of it.
+   * `from langchain_community.tools import HumanInputRun` in a backwards-compatibility shim is the
+   * case that paid for this: five of those read as "something here stops and waits for a person".
+   */
+  fromAnImport?: boolean;
+}> = [
   {
     kind: 'asks-a-person',
     // LangGraph's interrupt and interrupt_before, LangChain's human tools, and the plain words
@@ -94,6 +114,7 @@ const PATTERNS: Array<{ kind: GuardKind; re: RegExp; keys: string[] }> = [
     // exists - so a wrong one here is the direction that does the most damage.
     re: /\b(?:e2b_code_interpreter|AsyncSandbox|ACADynamicSessionsCodeExecutor|RestrictedPython|nsjail|firejail|bubblewrap)\b|\bnew\s+Sandbox\b|\bSandbox\.create\b/g,
     keys: ['sandbox', 'sandboxed', 'sandbox_mode', 'sandboxMode', 'use_sandbox', 'useSandbox'],
+    fromAnImport: true,
   },
   {
     kind: 'spend-cap',
@@ -174,7 +195,7 @@ export function guardsIn(file: string, text: string, blanked?: Blanked): Guard[]
   // Every quoted configuration key in the file, which the blanked text cannot show.
   const keys = new Set([...parts.code.matchAll(CONFIG_KEY)].map((k) => k[1]));
   const keyLine = new Map([...parts.code.matchAll(CONFIG_KEY)].map((k) => [k[1], k.index ?? 0]));
-  for (const { kind, re, keys: configKeys } of PATTERNS) {
+  for (const { kind, re, keys: configKeys, fromAnImport } of PATTERNS) {
     // Every place this guard is named in the code, not only the first.
     //
     // Two reasons. The first match can be a schema declaring the option, with the real setting
@@ -190,6 +211,12 @@ export function guardsIn(file: string, text: string, blanked?: Blanked): Guard[]
     for (const hit of code.matchAll(re)) {
       const at = hit.index ?? 0;
       if (JUST_DESCRIBED(code, at + hit[0].length)) continue;
+      // An import is not a control. Skipped outright rather than kept as the weaker candidate: a
+      // re-export is not weak evidence of a gate, it is no evidence of one, and the whole point of
+      // the weaker line is that it is still *about* this project's own behaviour. Where a file both
+      // imports the thing and uses it - CrewAI's E2B tool imports `Sandbox` lazily and then returns
+      // it - the real line is still found, and the evidence improves rather than disappearing.
+      if (!fromAnImport && onAnImportLine(code, at)) continue;
       const here = { 0: hit[0], index: at };
       if (ONLY_A_TYPE.test(code.slice(at + hit[0].length))) {
         weaker ??= here;

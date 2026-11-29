@@ -19,7 +19,7 @@ import { reachOf, toolsIn, trifectaIn, type AgentTool } from '../agent/tools.ts'
 import { guardsIn } from '../agent/guards.ts';
 import { memoryFlows } from '../agent/memory-flow.ts';
 import { agentDoors } from '../agent/agent-door.ts';
-import { blank } from '../agent/source-text.ts';
+import { blank, onAnImportLine } from '../agent/source-text.ts';
 import { promptFlows } from '../agent/prompt-flow.ts';
 import { scanConfig } from '../agent/claude-config.ts';
 import { coverageOf, evalEvidence } from '../agent/tool-tests.ts';
@@ -1165,14 +1165,14 @@ describe('two tools, one name', () => {
 
   // The three numbers the ASI02 entry in confidence.ts publishes, re-derived.
   //
-  // That entry says 232 tools, 228 distinct names and four names used twice, and nothing checked
+  // That entry says 246 tools, 240 distinct names and six names used twice, and nothing checked
   // any of the three: the eight measured agent rows are re-derived by confidence-is-current.test.ts
   // from their `eval/*-recall.ts` harness, and ASI02 has no harness because it accuses nothing. So
   // the one row in that file arrived at by addition was the one row nobody could catch drifting -
   // and a counted README claim drifting is a defect this project has already found four times.
   // The addends are each pinned somewhere: the corpus pins its repositories, and the test above
   // pins this repository's own 18.
-  it('re-derives the 232 tools, 228 names and four pairs that the ASI02 entry publishes', () => {
+  it('re-derives the 246 tools, 240 names and six pairs that the ASI02 entry publishes', () => {
     const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'corpus', 'expected.json'), 'utf8')) as {
       repos: Array<{ checks: Array<{ command: string; expect: Record<string, number> }> }>;
     };
@@ -1190,8 +1190,8 @@ describe('two tools, one name', () => {
     const asi02 = NOT_MEASURED.find((m) => m.asi === 'ASI02')?.why ?? '';
     assert.ok(asi02.includes(`**${tools} tools, ${distinct} distinct names**`), `confidence.ts publishes a tool count that no longer adds up: the corpus plus this repository hold ${tools} tools and ${distinct} distinct names`);
     assert.equal(tools - distinct, shared, 'a name used twice in one place would make these disagree, which is this tool double-counting rather than a fact about any project');
-    assert.equal(shared, 4, `confidence.ts says four names are used twice and the pins now add to ${shared}`);
-    assert.ok(asi02.includes('four names are used twice'), 'the ASI02 entry no longer states how many names are used twice');
+    assert.equal(shared, 6, `confidence.ts says six names are used twice and the pins now add to ${shared}`);
+    assert.ok(asi02.includes('six names are used twice'), 'the ASI02 entry no longer states how many names are used twice');
   });
 
   // End to end, in the shape CrewAI actually ships: two tool classes in two files whose Pydantic
@@ -1206,5 +1206,137 @@ describe('two tools, one name', () => {
     assert.match(page, /## Two tools, one name/);
     assert.match(page, /`Google Search`/);
     assert.match(page, /This is a fact, not a finding/);
+  });
+});
+
+// Phase 244, all of it found by LangChain - the first repository in this corpus with any flow
+// finding at all. Every other pinned repository has injections = poisoned = 0, so nothing here
+// could have been seen before one joined.
+describe('documentation is not code, and an import is not a control', () => {
+  it('keeps a prompt template written as a triple-quoted value', () => {
+    const src = [
+      'PROMPT = """You are an agent. The page said: {page}"""',
+      '',
+      'def go(page):',
+      '    """Do a thing.',
+      '',
+      '        prompt = f"Summarise: {httpx.get(url).text}"',
+      '    """',
+      '    return llm.invoke(PROMPT.format(page=page))',
+    ].join(NL);
+    const { code } = blank(src, true);
+    assert.match(code, /You are an agent\. The page said: \{page\}/, 'the template is a value, not documentation');
+    assert.doesNotMatch(code, /httpx\.get/, 'the docstring example is documentation, not code');
+    // Lengths preserved, which is what lets a description be read back out of the raw source.
+    assert.equal(code.length, src.length);
+  });
+
+  // The two false positives, in the most-read documentation in the ecosystem: `langchain_openai`
+  // shows image input by fetching the image with httpx and putting it in a HumanMessage.
+  // The fixture is the real docstring rather than a summary of it, and that is not a stylistic
+  // choice. A condensed version was written first - the same two lines with the `image_url` entry
+  // left out - and it produced no flow whichever way the text was read, so it passed with the fix
+  // reverted and proved nothing. The line that carries the flow is the one gluing `image_data` into
+  // the message, which is exactly the line a summary drops. Caught by sabotage.
+  const DOCSTRING_EXAMPLE = [
+    'class ChatOpenAI(BaseChatModel):',
+    '    """OpenAI chat model.',
+    '',
+    '    Image input:',
+    '        image_data = base64.b64encode(httpx.get(image_url).content).decode("utf-8")',
+    '        message = HumanMessage(',
+    '            content=[',
+    '                {"type": "text", "text": "describe the weather in this image"},',
+    '                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_data}"}},',
+    '            ]',
+    '        )',
+    '    """',
+    '    pass',
+  ].join(NL);
+
+  it('does not read a docstring example as a prompt-injection flow', () => {
+    assert.deepEqual(promptFlows('base.py', DOCSTRING_EXAMPLE), []);
+  });
+
+  // The other half of the same claim: the identical text, read without Python's blanking, is a
+  // flow. Without this the test above could pass because the shape is unreadable rather than
+  // because the docstring was recognised.
+  it('would have read that very text as a flow if it were not documentation', () => {
+    assert.equal(promptFlows('base.txt', DOCSTRING_EXAMPLE).length, 1);
+  });
+
+  // The same example, dedented out of the docstring and left as code. This is the test that makes
+  // the one above mean something: the fix has to discriminate by *position*, not by shape, or it is
+  // only hiding a flow it could not read either way. The first fixture written here did not produce
+  // a flow at all, so it would have passed whatever the fix did - caught by running it.
+  it('still reads the same shape when it is really code', () => {
+    const src = [
+      'def describe(image_url):',
+      '    image_data = base64.b64encode(httpx.get(image_url).content).decode("utf-8")',
+      '    message = HumanMessage(',
+      '        content=[',
+      '            {"type": "text", "text": "describe the weather in this image"},',
+      '            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_data}"}},',
+      '        ]',
+      '    )',
+      '    return llm.invoke([message])',
+    ].join(NL);
+    const found = promptFlows('real.py', src);
+    assert.equal(found.length, 1, 'blanking documentation must not blank code');
+    assert.equal(found[0]?.source, 'httpx.get(image_url).content');
+  });
+
+  it('reports one store write once, however many assignments prove it', () => {
+    // LangChain's in_memory.py:498, which was reported twice: two assignments of `texts` from
+    // `doc.page_content` were both in scope at one `store.add_texts(...)`.
+    const src = [
+      'class Store:',
+      '    def from_texts(cls, documents):',
+      '        texts = [doc.page_content for doc in documents]',
+      '        metadatas = [doc.metadata for doc in documents]',
+      '        texts = [doc.page_content for doc in documents]',
+      '        store.add_texts(texts=texts, metadatas=metadatas)',
+    ].join(NL);
+    const found = memoryFlows('in_memory.py', src);
+    assert.equal(found.length, 1, `two assignments proving one fact are one fact, got ${found.length}`);
+    assert.equal(found[0]?.line, 6);
+  });
+
+  it('knows an import line from a call', () => {
+    const src = [
+      'from langchain_community.tools import HumanInputRun',
+      'from tenacity import (',
+      '    retry,',
+      '    stop_after_attempt,',
+      ')',
+      '',
+      'def go():',
+      '    return interrupt({"question": "ok?"})',
+    ].join(NL);
+    const at = (needle: string) => src.indexOf(needle);
+    assert.equal(onAnImportLine(src, at('HumanInputRun')), true);
+    assert.equal(onAnImportLine(src, at('stop_after_attempt')), true, 'the inside of a parenthesised import is still an import');
+    assert.equal(onAnImportLine(src, at('interrupt({')), false);
+    assert.equal(onAnImportLine(src, at('def go')), false, 'the import block has closed by here');
+  });
+
+  // The five that mattered: `langchain_classic/tools/human/__init__.py` is a one-line
+  // backwards-compatibility shim, and it read as "something here stops and waits for a person".
+  it('does not call a re-export of a human-approval tool a gate', () => {
+    const shim = 'from langchain_community.tools import HumanInputRun' + NL + '__all__ = ["HumanInputRun"]' + NL;
+    assert.deepEqual(guardsIn('human/__init__.py', shim).map((g) => g.kind), []);
+  });
+
+  // And the exception, which is a dependency rather than an action: in Python the sandbox library's
+  // name appears nowhere but the import, so excluding imports outright cost the E2B case in
+  // eval/guard-cases.ts - a real documented gate - and the recall figure said so.
+  it('still reads an imported sandbox as a sandbox', () => {
+    const src = ['from e2b_code_interpreter import Sandbox', '', 'with Sandbox() as box:', '    box.run_code(generated)'].join(NL);
+    assert.deepEqual(guardsIn('run_code.py', src).map((g) => g.kind), ['sandboxed']);
+  });
+
+  it('does not call an imported retry helper a step budget', () => {
+    const src = ['from tenacity import retry, stop_after_attempt', '', 'def go():', '    return 1'].join(NL);
+    assert.deepEqual(guardsIn('retry.py', src).map((g) => g.kind), []);
   });
 });

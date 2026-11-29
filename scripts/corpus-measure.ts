@@ -174,6 +174,13 @@ export function measure(command: Command, root: string, diff?: string): Expectat
       // and exactly one of those also holds an execution sink. A zero drawn from a population that
       // thin is worth re-deriving rather than remembering.
       executes: scan.executes.length,
+      // OWASP ASI06: outside text written to a store that outlives the request. Unpinned until
+      // 2026-11-29, because there was nothing to pin - every one of the first seventeen
+      // repositories measures zero here, so the key would have been eighteen zeros. LangChain is
+      // the first with a real population, and it arrived carrying a defect: the same write at
+      // in_memory.py:498 reported twice, byte for byte, because the dedupe key was the assignment
+      // that proved the flow rather than the flow.
+      poisoned: scan.poisoned.length,
       // OWASP ASI09: a place this project asks a person and cannot act on the answer. Pinned
       // because the figure this one publishes is a real precision claim - 54 gate calls in 42
       // shipped files, every one left alone - and a claim that strong should not rest on anybody

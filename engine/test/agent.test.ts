@@ -306,6 +306,79 @@ describe('the report', () => {
     assert.ok(names.length >= 18, `this test read ${names.length} tools, which means it has stopped finding them rather than that they are gone`);
   });
 
+  // Phase 241, found by CrewAI: 80 tool classes written this way and Tewip read none of them.
+  // It is also how a LangChain `BaseTool` subclass is written, so it is not one project's habit.
+  it('reads a tool declared as a class that subclasses a tool base', () => {
+    const root = project({
+      'e2b_tool.py':
+        'class E2BPythonToolSchema(BaseModel):' + NL +
+        '    code: str = Field(..., description="Python source to execute.")' + NL +
+        '' + NL +
+        'class E2BPythonTool(E2BBaseTool):' + NL +
+        '    """Run Python code inside a sandbox."""' + NL +
+        '' + NL +
+        '    name: str = "E2B Sandbox Python"' + NL +
+        '    description: str = (' + NL +
+        '        "Run Python code inside an E2B code interpreter sandbox."' + NL +
+        '    )',
+    });
+    const tools = scanAgent(root).tools;
+    assert.deepEqual(tools.map((t) => t.name), ['E2B Sandbox Python'], 'the schema class above it is not a tool');
+    // The description is a Pydantic field behind a parenthesis, and the reach depends on it: the
+    // name alone says nothing, so without the description this tool is undecided.
+    assert.match(tools[0].description, /Run Python code/);
+    assert.equal(tools[0].reach, 'runs-code');
+  });
+
+  it('keys the tool class on its base, not on its own name', () => {
+    // `E2BPythonToolSchema(BaseModel)` has Tool in its own name and is an argument schema. Keying
+    // on the class name would have read every schema in CrewAI as a tool.
+    const root = project({ 'schema.py': 'class SearchToolSchema(BaseModel):' + NL + '    name: str = "not a tool"' });
+    assert.deepEqual(scanAgent(root).tools, []);
+  });
+
+  it('does not let a nameless tool base reach into an unrelated class', () => {
+    // A tool base with no `name` of its own, and an ordinary settings model under it. Without the
+    // guard that keeps the search inside the class it started in, the base runs past `class
+    // Settings` and takes its field - inventing a tool called `config-name` that does not exist.
+    //
+    // Written this way after a first attempt proved nothing: with a real tool underneath, running
+    // on produced the same name from the wrong line, so the sabotage changed no answer.
+    const root = project({
+      'tools.py':
+        'class BaseSearchTool(BaseTool):' + NL +
+        '    """Shared behaviour for the search tools. No name of its own."""' + NL +
+        '' + NL +
+        'class Settings(BaseModel):' + NL +
+        '    name: str = "config-name"',
+    });
+    assert.deepEqual(scanAgent(root).tools, [], 'a field on a settings model is not a tool');
+  });
+
+  it('does not read a scaffolding template as a shipped tool, but still reads the file', () => {
+    // CrewAI's CLI copies this stub when somebody runs `crewai create`, and Tewip reported **Name
+    // of my tool** twice as a tool the project exposes.
+    //
+    // Both halves matter. The first fix put `templates?` in NOT_SHIPPED, which drops a file from
+    // every check - hiding nocodb's shipped `sql-migrator/lib/templates/*.template.ts` from the
+    // injection and execution checks, and the prompt templates of any agent that keeps them in a
+    // folder of that name. Only the tool declaration is a form to be filled in.
+    const root = project({
+      'templates/crew/tools/custom_tool.py':
+        'class MyCustomTool(BaseTool):' + NL +
+        '    name: str = "Name of my tool"' + NL +
+        '    description: str = "Clear description for what this tool is useful for."' + NL +
+        '' + NL +
+        'def ask(issue):' + NL +
+        '    messages = [{"role": "user", "content": f"Summarise: {issue.body}"}]' + NL +
+        '    return llm.invoke(messages, tools=tools)',
+    });
+    const scan = scanAgent(root);
+    assert.deepEqual(scan.tools, [], 'a declaration in a stub is a form to be filled in, not a tool');
+    assert.ok(scan.filesRead > 0, 'and the file is still read');
+    assert.equal(scan.injections.length, 1, 'a ticket body glued into a prompt in that same file is still found');
+  });
+
   // Phase 239. How the official MCP servers write every tool in `src/everything`: the name and
   // the config in constants beside the registration. 25 of that repository's 69 tools are this
   // shape, and sabotage proved nothing tested it - removing the resolver changed no answer.

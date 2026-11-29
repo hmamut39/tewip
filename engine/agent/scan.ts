@@ -32,6 +32,18 @@ const AGENT_FILE = /\.(?:py|[cm]?[jt]sx?)$/i;
  *
  * `[\w-]+[_-]tests?` and not `[\w-]*tests?`, because the second one also excludes `latest/`.
  *
+ * `templates?` is deliberately **not** here, and the reasoning is worth keeping because it was
+ * added and then taken out. CrewAI's CLI copies a stub when somebody runs `crewai create`, and
+ * that stub declares a tool called "Name of my tool" - which Tewip reported, twice, as a tool
+ * the project exposes. Excluding `templates/` fixed it and cost 94 files across nocodb and
+ * n8n, including nocodb's `sql-migrator/lib/templates/*.template.ts`, which is shipped code.
+ *
+ * This list removes a file from **every** check, so the trade was hiding real code from the
+ * injection and execution checks - invisible harm - to remove two tool names any reader can
+ * see are placeholders. Worse again for an agent whose prompt templates live in `templates/`.
+ * The defect was narrower than the fix: a *tool declaration* inside a scaffolding stub, which
+ * `tools.ts` now skips on its own while the file is still read for everything else.
+ *
  * `evals?` was added after the evidence pack ran this check against Tewip's own repository and
  * reported five tools that can delete, pay or send - every one of them planted in `eval/` by the
  * recall harness that measures this very check. An eval harness declares fake tools as its whole

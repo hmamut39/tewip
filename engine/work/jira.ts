@@ -10,6 +10,7 @@
 // (an API token from id.atlassian.com).
 
 import { criteriaSection, wikiToText } from './wiki-text.ts';
+import { deadline } from '../net/deadline.ts';
 
 export interface JiraConfig {
   baseUrl: string;
@@ -116,6 +117,7 @@ export class Jira {
     const auth: Record<string, string> = this.config.token ? { Authorization: `Basic ${Buffer.from(`${this.config.email}:${this.config.token}`).toString('base64')}` } : {};
     const send = async (version: 2 | 3) =>
       fetch(`${this.config.baseUrl}/rest/api/${version}${path}`, {
+        signal: deadline(),
         method,
         headers: { ...auth, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) } as Record<string, string>,
         body: body ? JSON.stringify(this.bodyFor(version, body)) : undefined,

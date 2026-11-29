@@ -10,6 +10,7 @@
 // on-premise server.
 import type { ExistingWorkItem, NewWorkItem, Tracker, WorkItemKind } from './tracker.ts';
 import { priorityWord } from './tracker.ts';
+import { deadline } from '../net/deadline.ts';
 
 export interface RallyConfig {
   baseUrl: string;
@@ -53,6 +54,7 @@ export class Rally implements Tracker {
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await fetch(`${this.config.baseUrl}/slm/webservice/v2.0${path}`, {
+      signal: deadline(),
       method,
       headers: { ZSESSIONID: this.config.apiKey, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,

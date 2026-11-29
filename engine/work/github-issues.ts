@@ -6,6 +6,7 @@
 // anyone, and never touches an issue somebody else opened.
 import { spawnSync } from 'node:child_process';
 import type { ExistingWorkItem, NewWorkItem, Tracker } from './tracker.ts';
+import { deadline } from '../net/deadline.ts';
 
 export interface GitHubIssuesConfig {
   /** owner/name */
@@ -42,6 +43,7 @@ export class GitHubIssues implements Tracker {
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await fetch(`https://api.github.com${path}`, {
+      signal: deadline(),
       method,
       headers: {
         Authorization: `Bearer ${this.config.token}`,

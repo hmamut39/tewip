@@ -7,6 +7,7 @@ import { appendJsonl, DATA_DIR, PROJECT_ROOT, readJsonl } from '../../reporters/
 import { truncate } from '../signature.ts';
 import { clientFor, modelChoiceFromEnv } from './providers.ts';
 import { recordCacheHit, recordCall, recordRefusal } from './usage.ts';
+import { deadline, MODEL_TIMEOUT_MS } from '../net/deadline.ts';
 
 export interface LlmRequest {
   system: string;
@@ -24,7 +25,7 @@ export interface LlmClient {
 
 export const DEFAULT_MODEL = 'gpt-5.4-mini';
 export const DEFAULT_REASONING = 'low';
-const REQUEST_TIMEOUT_MS = 90_000;
+
 const MAX_ATTEMPTS = 3;
 /** TEWIP_LLM_CACHE moves the cache, e.g. into the project the command line runs in. */
 const CACHE_FILE = process.env.TEWIP_LLM_CACHE || join(DATA_DIR, 'llm-cache.jsonl');
@@ -95,7 +96,7 @@ export function openAiClient({ apiKey, model, reasoningEffort, baseUrl = 'https:
             method: 'POST',
             headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
             body,
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            signal: deadline(MODEL_TIMEOUT_MS),
           });
         } catch (error) {
           if (attempt >= MAX_ATTEMPTS) {

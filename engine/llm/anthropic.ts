@@ -5,9 +5,10 @@
 import { truncate } from '../signature.ts';
 import type { LlmClient, LlmRequest } from './client.ts';
 import { recordCall } from './usage.ts';
+import { deadline, MODEL_TIMEOUT_MS } from '../net/deadline.ts';
 
 const VERSION = '2023-06-01';
-const REQUEST_TIMEOUT_MS = 90_000;
+
 const MAX_ATTEMPTS = 3;
 const MAX_TOKENS = 4096;
 
@@ -46,7 +47,7 @@ export function anthropicClient({ apiKey, model, baseUrl = 'https://api.anthropi
             method: 'POST',
             headers: { 'x-api-key': apiKey, 'anthropic-version': VERSION, 'Content-Type': 'application/json' },
             body,
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            signal: deadline(MODEL_TIMEOUT_MS),
           });
         } catch (error) {
           if (attempt >= MAX_ATTEMPTS) throw new Error(`Anthropic request failed: ${String(error)}`);

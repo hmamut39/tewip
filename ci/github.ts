@@ -1,6 +1,7 @@
 // Minimal GitHub REST client for the delivery step: one updatable PR comment, one grouped
 // environment issue, and fix pull requests. Uses the workflow's token; never merges anything.
 
+import { deadline } from '../engine/net/deadline.ts';
 export interface IssueRef {
   number: number;
   html_url: string;
@@ -19,6 +20,7 @@ export class GitHub {
 
   async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await fetch(`${this.apiUrl}${path.replace('{repo}', this.repo)}`, {
+      signal: deadline(),
       method,
       headers: {
         Authorization: `Bearer ${this.token}`,
@@ -45,6 +47,7 @@ export class GitHub {
       for (const job of failed) {
         // The logs endpoint answers with a redirect to a plain-text file, which fetch follows.
         const res = await fetch(`${this.apiUrl}/repos/${this.repo}/actions/jobs/${job.id}/logs`, {
+          signal: deadline(),
           headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
         });
         if (res.ok) out.push({ name: job.name, text: await res.text() });

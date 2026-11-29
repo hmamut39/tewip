@@ -9,6 +9,7 @@
 //
 // Settings: TEWIP_SLACK_WEBHOOK, TEWIP_TEAMS_WEBHOOK (incoming webhook URLs). Both may be set.
 import type { TriageItem } from '../../outlets/items.ts';
+import { deadline } from '../net/deadline.ts';
 
 export interface ChatMessage {
   /** The one line a phone notification shows. */
@@ -101,7 +102,7 @@ export async function postToChat(message: ChatMessage, targets: ChatTargets, { a
   if (message.quiet && !always) return [];
   const sent: string[] = [];
   const post = async (url: string, payload: object, name: string) => {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const res = await fetch(url, { signal: deadline(), method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     if (!res.ok) throw new Error(`${name} refused the message (${res.status}): ${(await res.text()).slice(0, 200)}`);
     sent.push(name);
   };

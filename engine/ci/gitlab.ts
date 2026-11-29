@@ -8,6 +8,7 @@
 // Settings: TEWIP_GITLAB_TOKEN (a project access token with `api` scope). Inside GitLab CI the
 // project, merge request and API URL come from the job's own variables.
 
+import { deadline } from '../net/deadline.ts';
 export const GITLAB_MARKER = '<!-- tewip:report -->';
 
 export interface GitLabConfig {
@@ -42,6 +43,7 @@ export class GitLab {
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await fetch(`${this.config.apiUrl}${path}`, {
+      signal: deadline(),
       method,
       headers: { 'PRIVATE-TOKEN': this.config.token, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,

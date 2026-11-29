@@ -7,6 +7,7 @@
 // Linear: TEWIP_LINEAR_KEY (Settings > API > Personal API keys), TEWIP_LINEAR_TEAM (the team key,
 //   e.g. ENG).
 import type { ExistingWorkItem, NewWorkItem, Tracker, WorkItemKind } from './tracker.ts';
+import { deadline } from '../net/deadline.ts';
 
 /* ------------------------------------------------------------------ Azure DevOps Boards */
 
@@ -53,7 +54,7 @@ export class AzureBoards implements Tracker {
   }
 
   private async request<T>(method: string, url: string, body?: unknown, contentType?: string): Promise<T> {
-    const res = await fetch(url, { method, headers: this.headers(contentType), body: body ? JSON.stringify(body) : undefined });
+    const res = await fetch(url, { signal: deadline(), method, headers: this.headers(contentType), body: body ? JSON.stringify(body) : undefined });
     if (!res.ok) throw new Error(`Azure Boards ${method} ${url.replace(/\?.*/, '')} -> ${res.status}: ${(await res.text()).slice(0, 300)}`);
     return (res.status === 204 ? undefined : await res.json()) as T;
   }
@@ -117,6 +118,7 @@ export class Linear implements Tracker {
   /** Linear speaks GraphQL, and answers 200 with the errors inside the body. */
   private async graphql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
     const res = await fetch('https://api.linear.app/graphql', {
+      signal: deadline(),
       method: 'POST',
       headers: { Authorization: this.config.apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ query, variables }),

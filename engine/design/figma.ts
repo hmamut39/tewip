@@ -7,6 +7,7 @@
 // Settings: TEWIP_FIGMA_TOKEN (a personal access token from Figma > Settings > Security).
 // A saved node JSON file works too, so the checks can be looked at without a token at all.
 
+import { deadline } from '../net/deadline.ts';
 export interface FigmaNode {
   id: string;
   name: string;
@@ -57,7 +58,7 @@ export class Figma {
   }
 
   private async get<T>(path: string): Promise<T> {
-    const res = await fetch(`https://api.figma.com${path}`, { headers: { 'X-Figma-Token': this.token } });
+    const res = await fetch(`https://api.figma.com${path}`, { signal: deadline(), headers: { 'X-Figma-Token': this.token } });
     if (!res.ok) {
       const body = (await res.text()).slice(0, 300);
       if (res.status === 403) throw new Error(`Figma refused the token (403). It needs file content read access to this file: ${body}`);

@@ -1,11 +1,23 @@
 # Publishes the editor extension to Open VSX, which is what Cursor, Windsurf, VSCodium, Gitpod and
 # Theia search, and attaches the built .vsix to the release.
 #
-# The Visual Studio Marketplace - what VS Code itself searches - is a separate registry and is
-# published by hand: the .vsix attached to the release is uploaded at
-# marketplace.visualstudio.com/manage/publishers/hmamut39. Publishing it from CI instead would need
-# a token from an Azure DevOps organisation, and creating one of those now requires an active Azure
-# subscription; the manual upload needs no subscription, no token and no card.
+# The Visual Studio Marketplace - what VS Code itself searches - is a separate registry, and it is
+# published from here too, by trusted publishing. That sentence was false until 2026-11-29: this
+# file said the Marketplace needed a token from an Azure DevOps organisation, that creating one
+# required an active Azure subscription with a card, and that the upload was therefore done by hand.
+# All of that was true when it was written and stopped being true when Microsoft shipped trusted
+# publishing for the Marketplace - `vsce publish --oidc`, no token, no subscription. Nobody noticed
+# for as long as the comment went unchallenged, which is this project's own favourite defect:
+# something stale that looks exactly like something current.
+#
+# It needs one thing done once, on the publisher page, and it is not a secret:
+#   marketplace.visualstudio.com/manage/publishers/hmamut39 -> Trusted Publishing -> add a policy
+#   for owner `hmamut39`, repository `tewip`, workflow `.github/workflows/publish-extension.yml`.
+# Until that policy exists this step fails, which is why it does not fail the job: the .vsix is
+# still attached to the release and can still be uploaded by hand, exactly as before.
+#
+# vsce does **not** fall back to a token when the OIDC exchange fails, by design, so a failure here
+# is a failure to publish and never a quiet publish by some other route.
 #
 # Two ways in, and it takes whichever is available.
 #
@@ -149,6 +161,42 @@ jobs:
       # with a card behind it (Microsoft's own prerequisites say so). Attaching the file to the
       # release is the part that does not need any of that: every version then has a build anybody
       # can download and upload, instead of a CI artifact that expires.
+      # Asked the same way `scripts/channels.ts` asks, so the workflow and the audit cannot
+      # disagree about what the Marketplace holds.
+      - name: Is this version already on the VS Code Marketplace?
+        id: onvsm
+        working-directory: extensions/vscode
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          query='{"filters":[{"criteria":[{"filterType":7,"value":"hmamut39.tewip"}]}],"flags":914}'
+          read_version() {
+            node -e "
+              let s = '';
+              process.stdin.on('data', (d) => { s += d; });
+              process.stdin.on('end', () => {
+                try { process.stdout.write(JSON.parse(s).results[0].extensions[0].versions[0].version ?? ''); }
+                catch { process.stdout.write(''); }
+              });
+            "
+          }
+          live="$(curl -s -X POST 'https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery' -H 'Content-Type: application/json' -H 'Accept: application/json;api-version=7.2-preview.1' -d "$query" | read_version || true)"
+          echo "marketplace has '${live:-unknown}', this build is $version"
+          if [ "$live" = "$version" ]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # `continue-on-error`, deliberately. Until the trusted-publishing policy exists on the
+      # publisher page this cannot work, and a red workflow on every release would be read once and
+      # then ignored - which is how the Open VSX skip went unnoticed for a release. The .vsix is
+      # attached below either way, so the hand upload is always still available.
+      - name: Publish to the VS Code Marketplace
+        if: steps.onvsm.outputs.published == 'false'
+        continue-on-error: true
+        working-directory: extensions/vscode
+        run: npx -y @vscode/vsce@latest publish --oidc --packagePath ./*.vsix
+
       - name: Attach the extension to the release
         if: startsWith(github.ref, 'refs/tags/')
         working-directory: extensions/vscode
@@ -168,8 +216,9 @@ jobs:
             gh release create "$tag" --title "Tewip ${tag#v}" --generate-notes
           fi
           gh release upload "$tag" ./*.vsix --clobber
-          echo "Attached to release $tag. To publish to the Visual Studio Marketplace, download it"
-          echo "and upload it at https://marketplace.visualstudio.com/manage/publishers/hmamut39"
+          echo "Attached to release $tag. The Marketplace publish above is the normal route; if it"
+          echo "did not run or did not succeed, download this file and upload it at"
+          echo "https://marketplace.visualstudio.com/manage/publishers/hmamut39"
 
       - name: Keep the built extension on the run
         if: always()

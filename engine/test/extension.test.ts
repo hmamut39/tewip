@@ -99,8 +99,10 @@ describe('what the extension offers and what it can actually do', () => {
   });
 
   it('has a built .vsix for the version in its manifest, where builds are kept at all', () => {
-    // The VS Code Marketplace upload is manual, and the file is what gets uploaded. A release whose
-    // .vsix was never built is a release that only reached Open VSX.
+    // The .vsix is what reaches the VS Code Marketplace, and it is also the fallback: the workflow
+    // publishes there with trusted publishing now, and attaches this file either way so a hand
+    // upload is always possible. A release whose
+    // .vsix was never built is a release that could only ever have reached Open VSX.
     //
     // `.vsix` is gitignored, so a fresh clone and every CI runner has none - and a test that
     // demands one there would fail for a reason that has nothing to do with the code. It checks the

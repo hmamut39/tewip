@@ -177,6 +177,19 @@ export const CASES: Case[] = [
  */
 export const DECOYS: Case[] = [
   {
+    framework: 'an option the project has removed',
+    source: 'browser-use, real code: a map of withdrawn options against the advice for replacing them',
+    kind: 'sandboxed',
+    file: '__init__.py',
+    body: ['_REMOVED = {',
+      "    'CodeAgent': 'Agent(...): the 1.0 agent writes Python itself.',",
+      "    'sandbox': '',",
+      "    'models': 'a Pydantic AI model string.',",
+      '}'].join(NL),
+    why:
+      'the key is a removal notice and holds nothing. Tewip reported **sandboxed - code the model wrote runs somewhere it cannot reach the real machine** about a project announcing that its sandbox option is gone. A guard finding is a reassuring claim, so a wrong one is the most damaging thing this check can produce, and an empty string produced it',
+  },
+  {
     framework: 'a plan in a comment',
     source: 'the commonest false positive in any grep-based checker',
     kind: 'asks-a-person',

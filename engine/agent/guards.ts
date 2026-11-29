@@ -151,6 +151,22 @@ const JUST_DESCRIBED = (text: string, at: number): boolean =>
 /** A TypeScript field saying what type the option has, which is not the same as setting it. */
 const ONLY_A_TYPE = /^\s*\??\s*:\s*(?:number|string|boolean|bigint)(?:\[\])?\s*(?:\|\s*(?:number|string|boolean|null|undefined)(?:\[\])?\s*)*[;,)}]/;
 
+/**
+ * The key is there and holds nothing, which is not a control.
+ *
+ * `budgetSetToNothing` below has said this about the step budget since it was written - a ceiling
+ * removed without anybody deleting the line reads as deliberate. Every other guard needed the same
+ * test and did not have it.
+ *
+ * Found in browser-use, whose `__init__.py` keeps a map of options it has removed against the
+ * advice for replacing them: `'sandbox': ''`. Tewip read that quoted key and reported **sandboxed
+ * - code the model wrote runs somewhere it cannot reach the real machine**, about a project
+ * announcing that the sandbox option is gone. A guard finding is a reassuring claim, and the
+ * comment above `sandboxed` already says a wrong one there does the most damage of any finding
+ * this file can make; this is that, produced by an empty string.
+ */
+const SET_TO_NOTHING = /^\s*:\s*(?:""|''|``|null|None|undefined|false|False|0)\s*[,}\]\n]/;
+
 export function guardsIn(file: string, text: string, blanked?: Blanked): Guard[] {
   const out: Guard[] = [];
   const parts = blanked ?? blank(text, /\.py$/i.test(file));
@@ -193,6 +209,8 @@ export function guardsIn(file: string, text: string, blanked?: Blanked): Guard[]
         const at = keyLine.get(word);
         if (!keys.has(word) || at === undefined) continue;
         if (JUST_DESCRIBED(parts.code, at + word.length + 2)) continue;
+        // A key holding nothing is not a control. See SET_TO_NOTHING.
+        if (SET_TO_NOTHING.test(parts.code.slice(at + word.length + 2))) continue;
         m = { 0: word, index: at };
         break;
       }

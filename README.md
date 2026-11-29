@@ -1269,7 +1269,7 @@ of them means anything:
 | `schema` | 0 false positives across 14 real projects | 15 of 15 harmful migrations named, 0 of 4 safe ones accused |
 | `access` | 0 barriers wrongly reported across 8 real projects | 11 of 11 documented failures noticed, 0 of 11 documented fixes accused |
 | `agent` | 0 invented tools | 10 of 10 tool shapes read, 0 of 4 decoys invented |
-| `agent (the guards)` | 0 of 7 decoys counted as a gate, including a shop's price ceiling, a payments sandbox and a rate limit | 19 of 20 documented gates found, across six kinds including a sandbox and a spend cap |
+| `agent (the guards)` | 0 of 8 decoys counted as a gate, including a shop's price ceiling, a payments sandbox, a rate limit, and an option a project had **removed** - a key holding an empty string, which Tewip read as a sandbox protecting the machine | 19 of 20 documented gates found, across six kinds including a sandbox and a spend cap |
 | `agent (goal hijack)` | 0 of 4 turns wrongly escalated, including a user role, a HumanMessage and the words "design system" in prose | 5 of 5 system-prompt shapes named, across LangChain, OpenAI, the Anthropic and Vercel SDKs and the Agents SDK |
 | `agent (an interface others can reach)` | 0 of 5 decoys counted as a door, including a loopback bind, a plain web server, and a client reading somebody else's agent card | 5 of 5 exposed agent interfaces found, across the MCP SDK's two HTTP transports and A2A |
 | `agent (tool servers fetched at every start)` | 0 of 7 pinned or local invocations accused, including a scoped package whose scope also uses an `@`, a container digest, and a server built in the repository | 7 of 7 unpinned invocations read, across npx, uvx, pipx and docker, as their own READMEs give them |
@@ -1300,7 +1300,7 @@ behind it, and a new row cannot quietly go unlisted.
 | risk | what Tewip checks | measured |
 |---|---|---|
 | **ASI01** Agent Goal Hijack | `agent (goal hijack)`, `agent (prompt-injection flows)` | 5 of 5 system-prompt shapes named; 8 of 8 documented flows found |
-| **ASI02** Tool Misuse and Exploitation | **not built** | Most of its prevention list is covered under other names. The one item visible in source - fully qualified tool names, so alias collisions cannot happen - found **105 tools with 105 distinct names and no collision** across every project in the corpus that has any. Nothing to measure a check against |
+| **ASI02** Tool Misuse and Exploitation | **not built** | Most of its prevention list is covered under other names. The one item visible in source - fully qualified tool names, so alias collisions cannot happen - found **109 tools and no collision** across every project in the corpus that has any - the one name appearing twice belongs to two separate servers in the same project, each with its own namespace. Nothing to measure a check against |
 | **ASI03** Identity and Privilege Abuse | `agent (borrowed credential)` | 5 of 5 passthroughs read, 0 of 7 correct implementations accused |
 | **ASI04** Agentic Supply Chain | `agent (tool servers fetched at every start)` | 7 of 7 unpinned invocations read, 0 of 7 pinned or local ones accused |
 | **ASI05** Unexpected Code Execution | `agent (the model’s answer, run as code)` | 9 of 9 executions read, 0 of 7 safe shapes accused |

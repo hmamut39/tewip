@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { changedSinceVersionSet } from '../../scripts/channels.ts';
-import { pluginDefects } from '../release/channels.ts';
+import { pluginDefects, pluginReading } from '../release/plugin-channel.ts';
 
 const NL = String.fromCharCode(10);
 const git = (args: string[], cwd: string) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -119,5 +119,47 @@ describe('what is wrong with a published plugin whatever version it is on', () =
   it('says nothing when the skill listing could not be read, rather than nothing-is-missing', () => {
     // null is not an empty list. A listing that failed must not read as a plugin with every skill.
     assert.deepEqual(pluginDefects(pinned(['-y', 'tewip-ai@0.88.0', 'mcp']), '0.88.0', ['a', 'b'], null), []);
+  });
+});
+
+// Phase 233: the wiring, which had no seam either.
+//
+// `pluginDefects` was pure and tested, and the line that put its result into the reading was not -
+// so putting the faults back into `changedSince`, the field that means this tree has moved on,
+// changed no test. That is the same miss twice over, and the reason everything after the fetching
+// now lives in a function that takes what was fetched.
+describe('the plugin marketplace reading, built from what was fetched', () => {
+  const base = {
+    ourVersion: '0.89.0',
+    ageHours: 0.2,
+    publishedVersion: '0.88.0',
+    servers: { tewip: { command: 'npx', args: ['-y', 'tewip-ai@0.88.0', 'mcp'] } },
+    ourSkills: ['a'],
+    publishedSkills: ['a'],
+  };
+
+  it('reports a published fault as a defect, not as this tree having moved on', () => {
+    const got = pluginReading({ ...base, servers: { tewip: { command: 'npx', args: ['-y', 'tewip-ai@latest', 'mcp'] } } });
+    assert.match(got.defects?.[0] ?? '', /not pinned/);
+    assert.equal(got.changedSince, undefined, 'a fault must never be reported in the field that means a release is in flight');
+  });
+
+  it('says nothing is wrong when the plugin is consistent with itself', () => {
+    const got = pluginReading(base);
+    assert.equal(got.defects, undefined);
+    assert.equal(got.actual, '0.88.0');
+    assert.equal(got.expected, '0.89.0');
+  });
+
+  it('names which half could not be read, rather than reporting a clean answer', () => {
+    const got = pluginReading({ ...base, publishedSkills: null, skillsProblem: 'the API answered 403' });
+    assert.match(got.contentProblem ?? '', /skills\/: the API answered 403/);
+    assert.equal(got.defects, undefined, 'and it does not invent a defect out of what it could not read');
+  });
+
+  it('reports an unreadable manifest as unverified rather than as behind', () => {
+    const got = pluginReading({ ...base, publishedVersion: null, manifestProblem: 'the request timed out' });
+    assert.equal(got.actual, null);
+    assert.match(got.problem ?? '', /timed out/);
   });
 });

@@ -9,7 +9,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { pluginDefects, renderChannels, shippedPathspecs, type ChannelReading } from '../engine/release/channels.ts';
+import { renderChannels, shippedPathspecs, type ChannelReading } from '../engine/release/channels.ts';
+import { pluginReading } from '../engine/release/plugin-channel.ts';
 
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 
@@ -236,45 +237,24 @@ async function marketplaceChannel(): Promise<ChannelReading> {
  */
 async function pluginChannel(): Promise<ChannelReading> {
   const raw = 'https://raw.githubusercontent.com/hmamut39/tewip-plugin/main';
-  const asked = `GET raw.githubusercontent.com/hmamut39/tewip-plugin/main/.claude-plugin/plugin.json -> version, and /.mcp.json -> the pin`;
   const manifest = await ask<{ version?: string }>(`${raw}/.claude-plugin/plugin.json`);
   const mcp = await ask<{ mcpServers?: Record<string, { command?: string; args?: string[] }> }>(`${raw}/.mcp.json`);
-  const published = manifest.body?.version ?? null;
-
-  const here = readdirSync(join(import.meta.dirname, '..', 'plugin-standalone', 'skills')).sort();
   const there = await ask<Array<{ name?: string; type?: string }>>('https://api.github.com/repos/hmamut39/tewip-plugin/contents/skills');
-  const wrong = pluginDefects(
-    mcp.body?.mcpServers,
-    published,
-    here,
-    Array.isArray(there.body) ? there.body.filter((e) => e.type === 'dir').map((e) => e.name ?? '') : null,
-  );
 
-  return {
-    name: 'Claude Code plugin marketplace',
-    expected: plugin.version,
-    // The same clock as every other channel: how long this release has been out.
-    //
-    // Phase 229 used the age of what is *published* instead, because the plugin was fifty-five
-    // releases behind and the release clock read "It has been 0 hour(s)" - a true sentence that
-    // tells a reader the opposite of the truth. That was the wrong fix for the right complaint.
-    // "Zero hours" was accurate: it had been behind *that* release for zero hours. What was
-    // missing was severity, and severity is the version distance, which the sentence already
-    // states - "has 0.33.0, but this repository is at 0.88.0".
-    //
-    // The published-version clock then failed the other way round: one minute after the 0.89.0
-    // tag it reported a perfectly current plugin as sixty-seven hours late, because that is how
-    // old 0.88.0 was. What strips this channel's patience is a content defect that is wrong at
-    // any version - an unpinned server, a missing skill - not the version gap itself.
+  // Everything below the fetching is in `pluginReading`, which is pure and tested. The reason is
+  // the same one that put `pluginDefects` there: a fault was wired into the wrong field, and
+  // sabotaging it back changed no test because the only path to it ran through three requests.
+  return pluginReading({
+    ourVersion: plugin.version,
     ageHours: hoursSinceTag(plugin.version),
-    actual: published,
-    problem: published ? undefined : manifest.problem ?? 'the manifest had no version',
-    asked,
-    changedSince: wrong.length > 0 ? wrong : undefined,
-    // A content answer that could not be read is not a clean one. Both halves are named so a
-    // reader knows which question went unanswered rather than assuming neither did.
-    contentProblem: [mcp.body ? '' : `.mcp.json: ${mcp.problem ?? 'unreadable'}`, Array.isArray(there.body) ? '' : `skills/: ${there.problem ?? 'unreadable'}`].filter(Boolean).join('; ') || undefined,
-  };
+    publishedVersion: manifest.body?.version ?? null,
+    manifestProblem: manifest.problem,
+    servers: mcp.body?.mcpServers,
+    mcpProblem: mcp.body ? undefined : mcp.problem ?? 'unreadable',
+    ourSkills: readdirSync(join(import.meta.dirname, '..', 'plugin-standalone', 'skills')).sort(),
+    publishedSkills: Array.isArray(there.body) ? there.body.filter((e) => e.type === 'dir').map((e) => e.name ?? '') : null,
+    skillsProblem: Array.isArray(there.body) ? undefined : there.problem ?? 'unreadable',
+  });
 }
 
 // Guarded so a test can import `npmChannel` without this firing five network requests and then

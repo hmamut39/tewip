@@ -130,7 +130,7 @@ describe('a channel that is behind and also wrong', () => {
       expected: '0.88.0',
       actual: '0.33.0',
       asked: 'GET raw.githubusercontent.com/.../plugin.json',
-      changedSince: ['.mcp.json ships `npx -y tewip-ai@latest mcp`, which is not pinned'],
+      defects: ['.mcp.json ships `npx -y tewip-ai@latest mcp`, which is not pinned'],
       ...over,
     });
 
@@ -138,7 +138,7 @@ describe('a channel that is behind and also wrong', () => {
     const v = judge(stale({ ageHours: 1132 }));
     assert.equal(v.verdict, 'behind');
     assert.match(v.says, /this repository is at 0\.88\.0/);
-    assert.match(v.says, /also differs from this tree/);
+    assert.match(v.says, /What it publishes is also wrong/);
     assert.match(v.says, /not pinned/, 'the thing somebody has to fix has to appear in the sentence');
   });
 
@@ -157,14 +157,24 @@ describe('a channel that is behind and also wrong', () => {
     // tree one minute after the 0.89.0 tag, which stripped the patience the gap had earned. One
     // problem counted twice, with the second copy doing the damage. The pin is now compared
     // against the manifest beside it, so what strips patience is a defect wrong at any version.
-    const v = judge(stale({ ageHours: 0.03, expected: '0.89.0', actual: '0.88.0', changedSince: undefined }));
+    const v = judge(stale({ ageHours: 0.03, expected: '0.89.0', actual: '0.88.0', defects: undefined }));
     assert.equal(v.verdict, 'waiting', 'a hand-published channel cannot have a release that is two minutes old');
+  });
+
+  it('still grants patience to npm while this tree has simply moved on', () => {
+    // The third time one rule bit. `changedSince` means *this tree* changed after the version was
+    // set, which during a release is normal - commits land after a tag - and says nothing about
+    // what npm published. Folded into the same field as a real fault, it called npm BEHIND ten
+    // minutes after the 0.89.0 tag because one source file had changed since. Found in CI, which
+    // had the history to notice while the local run did not.
+    const v = judge(stale({ ageHours: 0.2, expected: '0.89.0', actual: '0.88.0', name: 'npm', defects: undefined, changedSince: ['engine/release/channels.ts'] }));
+    assert.equal(v.verdict, 'waiting', 'a release in flight is not a channel publishing something wrong');
   });
 
   it('still grants patience to a fresh gap with nothing else wrong', () => {
     // The behaviour this must not break: npm is staged minutes after a tag and then waits for a
     // person, and calling that BEHIND on every release is how a check stops being read.
-    assert.equal(judge(stale({ ageHours: 0.2, changedSince: undefined })).verdict, 'waiting');
+    assert.equal(judge(stale({ ageHours: 0.2, defects: undefined })).verdict, 'waiting');
   });
 });
 

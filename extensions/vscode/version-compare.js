@@ -11,8 +11,13 @@
  * knows, and moving it without rebuilding would make the claim false. A test holds it within ten
  * minors of the shipped engine, which is what forces this to be looked at - it fired on 0.80.0
  * with the floor still at 69, and the extension had not been rebuilt since 0.76.0.
+ *
+ * It fired again on 0.91.0, eleven minors out, and this time it fired *in the release workflow*
+ * rather than in a local run: the suite was green at 0.90.0, `npm version minor` moved the engine,
+ * and the number this is compared against changed after the last thing that checked it. The guard
+ * caught it before anything was published, which is the whole point of the suite running on the tag.
  */
-const FLOOR = 80;
+const FLOOR = 91;
 
 /** [major, minor] of a version string, or null when it does not look like one. */
 function parts(version) {

@@ -289,6 +289,23 @@ describe('the report', () => {
     assert.match(page, /Approve this refund\?/);
   });
 
+  // Phase 236: the number behind a decision not to build something.
+  //
+  // OWASP ASI02 asks for fully qualified tool names so that alias collisions cannot happen, and
+  // says ambiguous tool resolution should fail closed. It is the one item in that risk's
+  // prevention list objectively visible in source, and across the corpus and this repository there
+  // are 36 tools with 36 distinct names and no collision at all - so a check for it would rest
+  // entirely on planted examples. The corpus pins its half as `distinct-tool-names`; this pins
+  // Tewip's, because a published measurement nothing re-derives is the defect this project is for.
+  it('declares no tool name twice, which is what ASI02 asks for', () => {
+    const scan = scanAgent(join(import.meta.dirname, '..', '..'));
+    const names = scan.tools.map((t) => t.name);
+    const once = new Set(names);
+    const twice = [...once].filter((n) => names.filter((m) => m === n).length > 1);
+    assert.deepEqual(twice, [], `these tool names are declared more than once, so which one the model reaches is ambiguous: ${twice.join(', ')}`);
+    assert.ok(names.length >= 18, `this test read ${names.length} tools, which means it has stopped finding them rather than that they are gone`);
+  });
+
   it('says what it looked for when it finds nothing', () => {
     const page = renderAgent({ tools: [], injections: [], poisoned: [], borrowed: [], executes: [], toothless: [], hangs: [], doors: [], guards: [], filesRead: 9, emptyBudget: null, config: { read: [], findings: [], servers: [], hasAllowList: false, hasEnforcedHook: false }, coverage: [], evals: { frameworks: [], files: [] } }, '.');
     assert.match(page, /No tool definitions were found in 9 file/);

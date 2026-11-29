@@ -154,6 +154,14 @@ export const NOT_MEASURED: Array<{ check: string; why: string }> = [
       'the chain either verifies or it does not, so there is no rate to measure: an edited or removed entry breaks every hash after it and the report names the line. ' +
       'What it cannot detect is the whole log being deleted, or lines removed from the end, and it says so in its own report rather than leaving it to be discovered',
   },
+  {
+    check: 'agent (OWASP ASI02, tool misuse)',
+    why:
+      'not built, and the reason is a measurement rather than a shrug. Eight of the ten risks in the OWASP Top 10 for Agentic Applications now carry a number here; ASI02 is one of the two that do not, and reading its own prevention list is why. ' +
+      'Most of what it asks for is already checked under another name: execution sandboxes and egress controls are ASI05 and the `sandboxed` guard, version pins on tool servers are ASI04, human approval before a destructive action is ASI09 and the `asks-a-person` guard, and least privilege expressed as an IAM or authorization policy is what `infra` reads. ' +
+      'One item is genuinely new and objectively visible in source - ASI02 asks for fully qualified tool names so that alias collisions cannot happen, and says ambiguous tool resolution should fail closed. So that was measured first, before writing anything: across every project in the corpus that declares tools, plus this one, there are **36 tools with 36 distinct names and no collision at all** - n8n 5, nocodb 13, Tewip 18. A check for it would have no real population to be right or wrong about, and its precision claim would rest entirely on planted examples. ' +
+      'What is left of ASI02 is the part its name describes: whether a tool is being used for something other than its purpose. That needs the call, the arguments and the intent behind them, none of which are in the file - so it is a runtime property, and saying so is more honest than shipping a check that reads a name and guesses',
+  },
 ];
 
 export const confidenceFor = (command: string): Confidence | undefined => MEASURED.find((m) => m.command === command);

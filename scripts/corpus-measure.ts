@@ -186,6 +186,12 @@ export function measure(command: Command, root: string, diff?: string): Expectat
       // because the population is five files in the whole corpus, so a number that small has to be
       // re-derived rather than remembered.
       hangs: scan.hangs.length,
+      // OWASP ASI02 asks for fully qualified tool names so that alias collisions cannot happen,
+      // and says ambiguous tool resolution should fail closed. This is the number behind the
+      // decision not to build a check for it: where this equals `tools`, no name is declared
+      // twice, and it does across every repository here. A published measurement with nothing
+      // re-deriving it is the defect this project spends its phases on.
+      'distinct-tool-names': new Set(scan.tools.map((t) => t.name)).size,
       guards: scan.guards.length,
     };
     for (const g of scan.guards) out[g.kind] = (out[g.kind] ?? 0) + 1;

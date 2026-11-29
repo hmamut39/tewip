@@ -308,6 +308,26 @@ describe('the report', () => {
     assert.ok(names.length >= 18, `this test read ${names.length} tools, which means it has stopped finding them rather than that they are gone`);
   });
 
+  // Phase 243, found by LangChain and then found in CrewAI, which had been pinned for two hours.
+  //
+  // A documentation-heavy library keeps a worked example in the class docstring, and `blank` turns
+  // that docstring into whitespace of the same length - so it still occupies the window the shape
+  // searches. LangChain's `ExaSearchResults` holds 4,477 characters between its class line and its
+  // name, only 33 of which are not whitespace, and CrewAI's `FileReadTool` and `URLReadTool` are
+  // the same shape. URLReadTool is the one that mattered: its own docstring says granting it is
+  // granting network egress, so a lethal-trifecta leg was invisible.
+  it('reads a tool whose docstring is longer than the window used to be', () => {
+    const filler = NL + '    Example:' + NL + '        tool.invoke({"query": "x"})' + NL;
+    const text =
+      'class ASearchTool(BaseTool):' + NL +
+      '    r"""A search tool.' + filler.repeat(120) +
+      '    """' + NL +
+      '    name: str = "a_search_tool"' + NL +
+      '    description: str = "Search for something."' + NL;
+    assert.ok(text.length > 4000, `the fixture is ${text.length} characters and has to be past the old bound to prove anything`);
+    assert.deepEqual(names(toolsIn('search.py', text)), ['a_search_tool']);
+  });
+
   // Phase 241, found by CrewAI: 80 tool classes written this way and Tewip read none of them.
   // It is also how a LangChain `BaseTool` subclass is written, so it is not one project's habit.
   it('reads a tool declared as a class that subclasses a tool base', () => {

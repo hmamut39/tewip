@@ -15,13 +15,14 @@
 //     (CVE-2024-5565). The vendor’s hardening guide answers it by saying to run that function in a
 //     sandbox, which is why a sandbox at the call site appears below as a decoy rather than a find.
 //
-// The rest are the same shape written in the SDKs people use now. The decoys are the forms that
-// must stay quiet - a constant, an HTTP value that belongs to a different check, an argv that no
-// shell parses, a safe YAML loader, a sandbox, a person asked first, and the model’s answer sitting
-// in scope beside a sink it never reaches.
+// The rest are the same shape written in the SDKs people use now. The forms that must stay quiet
+// moved to execution-decoys.ts when this file crossed the 300-line rule, and `CASES` below is the
+// two lists joined - so a decoy added there still counts in the arithmetic here.
 
 const NL = String.fromCharCode(10);
 const py = (...lines: string[]) => lines.join(NL);
+
+import { DECOYS } from './execution-decoys.ts';
 
 export interface Case {
   name: string;
@@ -40,7 +41,7 @@ export interface Case {
   why: string;
 }
 
-export const CASES: Case[] = [
+const FINDINGS: Case[] = [
   // ---- the published cases ----
   {
     name: 'LangChain PALChain, CVE-2023-36258: the model’s Python, run with exec',
@@ -176,102 +177,7 @@ export const CASES: Case[] = [
     reachable: true,
     why: 'the default loader builds any Python object the document names, which is code execution by another route',
   },
-  // ---- the forms that must stay quiet ----
-  {
-    name: 'DECOY: Vanna’s own hardening guidance - the same code, in a sandbox',
-    file: 'vanna_safe.py',
-    code: py(
-      'def get_plotly_figure(self, question: str, df):',
-      '    plotly_code = self.generate_plotly_code(question=question, df_metadata=str(df.dtypes))',
-      '    with AsyncSandbox(timeout=30) as box:',
-      '        exec(plotly_code, box.globals, box.locals)',
-      '    return box.result',
-    ),
-    runs: false,
-    reachable: true,
-    why: 'the control OWASP names and the vendor asked for - accusing this would accuse the project that read the advisory',
-  },
-  {
-    name: 'DECOY: a person asked before the command runs',
-    file: 'confirm.ts',
-    code: py(
-      'async function run(task: string) {',
-      '  const { text } = await generateText({ model: openai("gpt-5"), prompt: task });',
-      '  if (!(await confirm("Run this command?"))) return null;',
-      '  return execSync(text).toString();',
-      '}',
-    ),
-    runs: false,
-    reachable: true,
-    why: 'the other control OWASP names for this risk',
-  },
-  {
-    name: 'DECOY: the model’s answer as one argument of an argv',
-    file: 'argv.py',
-    code: py(
-      'def commit(goal: str) -> None:',
-      '    answer = llm.invoke(goal)',
-      '    subprocess.run(["git", "commit", "-m", answer.content], check=True)',
-    ),
-    runs: false,
-    reachable: true,
-    why: 'no shell parses an argv, so a message full of semicolons is a message full of semicolons',
-  },
-  {
-    name: 'DECOY: the same plan, through a safe YAML loader',
-    file: 'plan_safe.py',
-    code: py(
-      'def load_plan(goal: str):',
-      '    plan = chain.run(goal)',
-      '    return yaml.load(plan, Loader=yaml.SafeLoader)',
-    ),
-    runs: false,
-    reachable: true,
-    why: 'SafeLoader is the documented way to say no to constructors',
-  },
-  {
-    name: 'DECOY: eval of a constant, in a file that also calls a model',
-    file: 'const.ts',
-    code: py(
-      'export async function ask(prompt: string) {',
-      '  const { text } = await generateText({ model: openai("gpt-5"), prompt });',
-      '  const limit = eval("24 * 60 * 60");',
-      '  return { text, limit };',
-      '}',
-    ),
-    runs: false,
-    reachable: true,
-    why: 'a sink in the same body that the model’s answer never reaches - the false finding that matters most, because it is the commonest arrangement in real code',
-  },
-  {
-    name: 'DECOY: an HTTP value reaching eval, which is the other checker’s case',
-    file: 'http.ts',
-    code: py(
-      'app.get("/calc", async (req, res) => {',
-      '  const { text } = await generateText({ model: openai("gpt-5"), prompt: "describe" });',
-      '  const value = eval(req.query.expr);',
-      '  res.json({ text, value });',
-      '});',
-    ),
-    runs: false,
-    reachable: true,
-    why: 'a real defect and a different one: engine/taint/flow.ts reports request values reaching a sink, and reporting it here too would make this finding mean nothing',
-  },
-  {
-    name: 'DECOY: the answer returned from one function, run in another',
-    file: 'twobodies.ts',
-    code: py(
-      'async function plan(task: string) {',
-      '  const text = await generateText({ model: openai("gpt-5"), prompt: task });',
-      '  return text;',
-      '}',
-      '',
-      'function runIt(text: string) {',
-      '  return execSync(text).toString();',
-      '}',
-    ),
-    runs: false,
-    reachable: true,
-    why: 'one function body, no call graph - the refusal every flow check here shares, stated rather than guessed at. The same name in both bodies on purpose: with different names this decoy would be quiet because the sink never mentions the variable, and would prove nothing about the boundary',
-  },
 ];
+
+/** The findings and the decoys as one list, which is what the harness scores. */
+export const CASES: Case[] = [...FINDINGS, ...DECOYS];

@@ -48,9 +48,22 @@ export const PYTHON_SHAPES: Shape[] = [
   //
   // `(?!\nclass )` keeps the search inside the class it started in: without it, a tool base with
   // no `name` field would borrow the name of whatever class came next.
+  //
+  // The character bound is not what stops it crossing into the next class - the lookahead does
+  // that. It exists only so the search does not run to the end of the file past the *last* class,
+  // where a module-level `name: str = ...` would be read as a tool. So it wants to be generous,
+  // and at 2,000 it was not: a Python docstring is blanked to whitespace by `blank()` but still
+  // occupies its own length, and LangChain's `ExaSearchResults` keeps 4,477 characters of
+  // docstring between its class line and its name - only 33 of which are not whitespace.
+  //
+  // 8,000 because that is where the population saturates, measured across the nine corpus
+  // repositories that declare tools rather than chosen: 4,000 finds two more real CrewAI tools
+  // (`FileReadTool` and `URLReadTool`, both behind long docstrings), 8,000 finds LangChain's, and
+  // 20,000 finds nothing further. Nothing is lost at any of them and nothing false appears, which
+  // is the part worth saying out loud - the bound was costing recall and buying no precision.
   {
     framework: 'BaseTool subclass',
-    re: /class\s+\w+\s*\([^)]*Tool[^)]*\)\s*:(?:(?!\nclass )[\s\S]){0,2000}?\bname\s*:\s*str\s*=\s*["']([^"'\n]{1,60})["']/g,
+    re: /class\s+\w+\s*\([^)]*Tool[^)]*\)\s*:(?:(?!\nclass )[\s\S]){0,8000}?\bname\s*:\s*str\s*=\s*["']([^"'\n]{1,60})["']/g,
   },
   // Explicit construction, LangChain and CrewAI alike.
   { framework: 'Tool(name=...)', re: /\b(?:Structured)?Tool\s*\(\s*name\s*=\s*["']([\w.\s-]+)["']/g },

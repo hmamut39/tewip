@@ -55,6 +55,18 @@ export interface Confidence {
    * this runs each harness and holds both these numbers and the sentence to what it returns.
    */
   measured: { found: number; of: number; accused: number; decoys: number };
+  /**
+   * The risk in the OWASP Top 10 for Agentic Applications this row is about, where it is about one.
+   *
+   * A field rather than prose, because "which of the ten do you cover?" is the question an IT
+   * department asks first and a paragraph is not an answer to it. The README prints a table from
+   * this, and a guard holds the table to these values - so a risk cannot be claimed in the README
+   * without a measured row behind it, and a new row cannot quietly go unlisted.
+   *
+   * Absent on the rows that are not about one risk: the tool inventory, and the guard list, which
+   * is cross-cutting.
+   */
+  asi?: 'ASI01' | 'ASI02' | 'ASI03' | 'ASI04' | 'ASI05' | 'ASI06' | 'ASI07' | 'ASI08' | 'ASI09' | 'ASI10';
 }
 
 export const MEASURED: Confidence[] = [
@@ -145,7 +157,7 @@ export const MEASURED: Confidence[] = [
  * been part of the evidence pack; `engine/test/confidence.test.ts` now fails when any check the
  * pack runs is unaccounted for.
  */
-export const NOT_MEASURED: Array<{ check: string; why: string }> = [
+export const NOT_MEASURED: Array<{ check: string; why: string; asi?: Confidence['asi'] }> = [
   { check: 'sbom', why: 'it reads a lockfile rather than deciding anything, so there is nothing to be right or wrong about - what it cannot read is listed in its own report' },
   { check: 'contract', why: 'the comparison is exact once both versions parse; what is unmeasured is how many real descriptions the YAML reader can read, and the report says when it cannot read one' },
   {
@@ -156,11 +168,22 @@ export const NOT_MEASURED: Array<{ check: string; why: string }> = [
   },
   {
     check: 'agent (OWASP ASI02, tool misuse)',
+    asi: 'ASI02',
     why:
       'not built, and the reason is a measurement rather than a shrug. Eight of the ten risks in the OWASP Top 10 for Agentic Applications now carry a number here; ASI02 is one of the two that do not, and reading its own prevention list is why. ' +
       'Most of what it asks for is already checked under another name: execution sandboxes and egress controls are ASI05 and the `sandboxed` guard, version pins on tool servers are ASI04, human approval before a destructive action is ASI09 and the `asks-a-person` guard, and least privilege expressed as an IAM or authorization policy is what `infra` reads. ' +
       'One item is genuinely new and objectively visible in source - ASI02 asks for fully qualified tool names so that alias collisions cannot happen, and says ambiguous tool resolution should fail closed. So that was measured first, before writing anything: across every project in the corpus that declares tools, plus this one, there are **36 tools with 36 distinct names and no collision at all** - n8n 5, nocodb 13, Tewip 18. A check for it would have no real population to be right or wrong about, and its precision claim would rest entirely on planted examples. ' +
       'What is left of ASI02 is the part its name describes: whether a tool is being used for something other than its purpose. That needs the call, the arguments and the intent behind them, none of which are in the file - so it is a runtime property, and saying so is more honest than shipping a check that reads a name and guesses',
+  },
+  {
+    check: 'agent (OWASP ASI10, rogue agents)',
+    asi: 'ASI10',
+    why:
+      'not built, and for a sharper reason than ASI02. The two controls ASI10 names are behavioural monitoring and a kill switch, and both were measured in the corpus before anything was written - 23,601 shipped files, on 2026-11-29. ' +
+      'A named kill switch appears **zero** times: not `kill_switch`, `agent_enabled`, `emergency_stop` or any spelling of them. An action log the agent writes appears **zero** times. A framework callback that sees every step appears four times, all in one repository. ' +
+      'What does appear is `AbortController` and `abortSignal`, **208 times** - 190 of them in n8n, the rest spread across Angular components, Keycloak and immich. That is how every modern web application cancels a fetch, and it is not an agent kill switch. Counting it as one would tell 208 projects they have rogue-agent containment when what they have is ordinary request cancellation, and a guard finding is a *reassuring* claim: being wrong in that direction is the one this project refuses. ' +
+      'So the controls ASI10 asks for leave no identifiable trace in source, and the only shape that matches at scale means something else. The rest of the risk - an agent acting outside its mandate while appearing legitimate - is behaviour over time, which is what behavioural monitoring means and why OWASP names it. A file cannot show it. ' +
+      'That measurement is not re-derived by anything, unlike every figure in the table above, and the reason is the finding itself: there is no check to pin it to. If one is ever built, the number becomes a published figure and gets a harness like the rest',
   },
 ];
 

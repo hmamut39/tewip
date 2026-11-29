@@ -20,6 +20,7 @@ export const AGENT_MEASURED: Confidence[] = [
   },
   {
     check: 'agent (tool servers fetched at every start)',
+    asi: 'ASI04',
     command: 'agent',
     precision:
       '0 of 7 pinned or local invocations accused. No corpus figure, and the reason is worth stating: not one of the fourteen repositories declares an MCP server - n8n is the only one with a `.claude/settings.json` at all, and it grants permissions without configuring a server - so there is nothing there for this to be wrong about. The first real configuration it read was this project’s own plugin, which said `npx -y tewip-ai@latest mcp`; it is now pinned to the plugin’s own version by scripts/sync-version.ts, and engine/test/server-pinning.test.ts holds it there. That sentence used to stop there and was incomplete for seven weeks: **four files declare that server, not two.** Each `plugin.json` declares it again in its own `mcpServers` block, and the `vouch-edit` hook falls back to `npx -y tewip-ai@latest` in a `spawnSync` array - and this check found none of them, because it reads `.mcp.json` configs and those are two shapes it does not look at. All four are pinned and guarded now, which is a limitation of the check worth stating plainly: what it reads is a configuration file, so a server declared anywhere else is invisible to it',
@@ -31,6 +32,7 @@ export const AGENT_MEASURED: Confidence[] = [
   },
   {
     check: 'agent (a tool safer than its name admits)',
+    asi: 'ASI09',
     command: 'agent',
     precision:
       '0 of 13 real annotated tools accused. The population is small and is stated rather than dressed up: across the corpus and this repository, 36 tools are read, 15 carry a declared hint, and 13 of those also have a name or description that says something the hint could contradict. None of them does. The figure that matters more is the direction - an annotation admitting *more* than its name is still believed, and nocodb’s `deleteRecords` and `linkRecords` are decoys proving it',
@@ -43,6 +45,7 @@ export const AGENT_MEASURED: Confidence[] = [
   },
   {
     check: 'agent (a model called with no deadline)',
+    asi: 'ASI08',
     command: 'agent',
     precision:
       '0 findings across 23,600 shipped files of the corpus and this repository, pinned as `hangs` on every agent check - and the population is five. It was six findings for a while, all on real code and all wrong: widening the raw-call list to a bare `http.` caught Discourse’s AI tool presets, which call `http.post("https://api.openai.com/v1/images/generations")` inside a sandbox whose `ToolRunner` sets DEFAULT_TIMEOUT = 2000 and kills the script. The sandbox is the deadline, a bare global named `http` is what a sandbox injects, and that case is a decoy now. Five files in the whole corpus call a model or an agent endpoint over raw HTTP at all, so the zero is not evidence of precision and the decoys below are. Getting there took one real false positive worth keeping: n8n’s Slack notifier was reported as a locally served model with no deadline, because `https://slack.com/api/chat.postMessage` matched a pattern written for Ollama’s `/api/chat` through the word boundary before the dot. Ollama is known by its port now, and that line is a decoy',
@@ -55,6 +58,7 @@ export const AGENT_MEASURED: Confidence[] = [
   },
   {
     check: 'agent (a gate that cannot say no)',
+    asi: 'ASI09',
     command: 'agent',
     precision:
       '**0 of 54 real confirmation gates accused**, in 42 shipped files across the corpus - which is a precision figure with a population behind it, unlike the two rows below. Getting there took six rounds of reading real code: the first draft reported 54 of those 54 and every single one was a correct implementation. Each round found another way a gate delivers its answer - a receiver chain (`this.jobService.getApproval(job)`, 14 findings on n8n), a callback instead of a return (`didConfirm:`, `async onOk()`, 10 findings on Discourse and nocodb), a gate wrapped across lines, a private field in the chain, a Python definition with a return annotation, and an argument list too long to read to the end. Every one of those is now a decoy in the harness',
@@ -67,6 +71,7 @@ export const AGENT_MEASURED: Confidence[] = [
   },
   {
     check: 'agent (the model’s answer, run as code)',
+    asi: 'ASI05',
     command: 'agent',
     precision:
       '0 findings across 23,301 files of the corpus, pinned as `executes` on every agent check - and the population is the honest part of that number, so it is published beside it. Of 36,323 files, **131 call anything model-shaped and not one of those also holds an execution sink**, so the corpus contains nothing for this check to be wrong about and the zero is not evidence of precision. The decoys below are. Counting that population is also what found the one real defect: before it, 133 files passed the gate and exactly one held both - n8n’s `code-generator.test.ts`, matched because `generate_code` was in the list of names taken to mean a model call. n8n’s `generateCode(tree, json, graph)` walks an AST and emits TypeScript with no model near it, `generate` plus a noun is what every compiler and ORM calls its own code path, and it is gone from the list. It had gone unreported only because that file is a test and the scan skips those, which is luck rather than design',
@@ -79,6 +84,7 @@ export const AGENT_MEASURED: Confidence[] = [
   },
   {
     check: 'agent (borrowed credential)',
+    asi: 'ASI03',
     command: 'agent',
     precision: '0 findings across 66,307 files of the corpus - and two of the three it reported on the way there were correct implementations, now decoys in the harness below',
     pinnedIn: ['n8n', 'nocodb', 'immich', 'saleor', 'gin'],
@@ -104,6 +110,7 @@ export const AGENT_MEASURED: Confidence[] = [
   },
   {
     check: 'agent (memory poisoning)',
+    asi: 'ASI06',
     command: 'agent',
     precision: '0 of 5 decoys counted as a flow, including a Set, a list append and a store seeded from the project’s own text',
     recall: '6 of 6 documented store writes found, across LangChain, Pinecone and a RAG re-index',
@@ -114,6 +121,7 @@ export const AGENT_MEASURED: Confidence[] = [
   },
   {
     check: 'agent (an interface others can reach)',
+    asi: 'ASI07',
     command: 'agent',
     precision: '0 of 5 decoys counted as a door, including a loopback bind, a plain web server, and a client reading somebody else’s agent card',
     recall: '5 of 5 exposed agent interfaces found, across the MCP SDK’s two HTTP transports and A2A',
@@ -124,6 +132,7 @@ export const AGENT_MEASURED: Confidence[] = [
   },
   {
     check: 'agent (goal hijack)',
+    asi: 'ASI01',
     command: 'agent',
     precision: '0 of 4 turns wrongly escalated, including a `user` role, a HumanMessage and the words “design system” in prose',
     recall: '5 of 5 system-prompt shapes named, across LangChain, OpenAI, the Anthropic and Vercel SDKs and the Agents SDK',
@@ -134,6 +143,7 @@ export const AGENT_MEASURED: Confidence[] = [
   },
   {
     check: 'agent (prompt-injection flows)',
+    asi: 'ASI01',
     command: 'agent',
     precision: '0 of 5 decoys accused, every one real code this check had reported',
     recall: '8 of 8 documented flows found, up from 6',

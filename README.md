@@ -1289,6 +1289,33 @@ Every row is re-derived in CI by `engine/test/confidence-is-current.test.ts`, wh
 harnesses and fails if any figure here has drifted from what they return. The table above is held
 to `engine/evidence/confidence.ts`, which is what the evidence pack prints.
 
+### The OWASP Top 10 for Agentic Applications
+
+The list was published on 9 December 2025. **Eight of the ten are checked and measured here; the
+other two are deliberately not built, and the reason for each is a number rather than a shrug.**
+This table is generated from `engine/evidence/confidence.ts` and held to it by
+`engine/test/owasp-coverage.test.ts`, so a risk cannot be claimed here without a measured row
+behind it, and a new row cannot quietly go unlisted.
+
+| risk | what Tewip checks | measured |
+|---|---|---|
+| **ASI01** Agent Goal Hijack | `agent (goal hijack)`, `agent (prompt-injection flows)` | 5 of 5 system-prompt shapes named; 8 of 8 documented flows found |
+| **ASI02** Tool Misuse and Exploitation | **not built** | Most of its prevention list is covered under other names. The one item visible in source - fully qualified tool names, so alias collisions cannot happen - found **36 tools with 36 distinct names and no collision** across every project in the corpus that has any. Nothing to measure a check against |
+| **ASI03** Identity and Privilege Abuse | `agent (borrowed credential)` | 5 of 5 passthroughs read, 0 of 7 correct implementations accused |
+| **ASI04** Agentic Supply Chain | `agent (tool servers fetched at every start)` | 7 of 7 unpinned invocations read, 0 of 7 pinned or local ones accused |
+| **ASI05** Unexpected Code Execution | `agent (the model’s answer, run as code)` | 9 of 9 executions read, 0 of 7 safe shapes accused |
+| **ASI06** Memory and Context Poisoning | `agent (memory poisoning)` | 6 of 6 documented store writes found |
+| **ASI07** Insecure Inter-Agent Communication | `agent (an interface others can reach)` | 5 of 5 exposed agent interfaces found |
+| **ASI08** Cascading Failures | `agent (a model called with no deadline)` | 6 of 6 hanging calls read, 0 of 9 safe shapes accused |
+| **ASI09** Human-Agent Trust Exploitation | `agent (a gate that cannot say no)`, `agent (a tool safer than its name admits)` | 5 of 5 toothless gates read; 5 of 5 laundered claims read, 0 of 8 honest annotations accused |
+| **ASI10** Rogue Agents | **not built** | Its two controls are behavioural monitoring and a kill switch. Across 23,601 shipped corpus files a named kill switch appears **0** times and an agent action log **0** times. `AbortController` appears **208** times and is ordinary fetch cancellation, not containment - counting it would tell 208 projects they have something they do not |
+
+Two things this table is not. It is not a claim that a project passing these checks is safe: each
+row says in `confidence.ts` what it cannot see, and most of them refuse to follow a value more
+than one step. And a risk marked **not built** is not a risk dismissed - ASI02's sandboxes, egress
+controls, version pins and human approval are all checked, under ASI05, ASI04 and ASI09.
+
+
 Each number came with a defect. The `access` one is the clearest: `aria-hidden-focusable` told you
 to take the element out of the tab order with `tabindex="-1"` and then reported it anyway - so
 Angular Material's carousel arrows, written exactly that way, were called barriers. Real code does

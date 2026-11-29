@@ -1533,6 +1533,20 @@ Nobody answers the question an IT department has to sign off on: **what is this 
 and what stands between it and the real world?** That one is decidable by reading, for free,
 offline, in CI, before anything runs.
 
+**It ends in one verdict**, because a department signs one answer rather than a dozen, and there are
+four of them: `Blocking`, `Nothing blocking`, `Cannot say` and `No agent found`. None of them is
+"safe". Two rows of the table carry the exit code - a tool that cannot be undone with nothing able
+to refuse in front of it, and the complete trifecta - and the rest are findings a person reads,
+because a gate that fails on everything it can see is a gate people route around. Every row names
+the layer that decided it and the harness that measured that layer, and the verdict always prints
+what it does not say.
+
+All four answers occur on real code in the corpus, which is the only reason the policy is worth
+anything: four repositories block (CrewAI on the complete trifecta, the official MCP servers on both
+rows, browser-use, nocodb), two do not (LangChain, n8n), immich reads 772 files and finds no tool
+declaration, and saleor reads 2,627 and finds no agent at all. `gin` is Go, so not one file in it is
+in a language this reads - and it says that, rather than calling the silence a clean bill.
+
 - **Every tool it can call**, with the file and line. Reads LangChain and LangGraph, the MCP SDKs in
   Python and TypeScript, CrewAI, the OpenAI Agents SDK, the Vercel AI SDK and Anthropic's tool
   shape. A framework it does not read is reported as silence, never as approval.

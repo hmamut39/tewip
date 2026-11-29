@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { scanAgent } from './scan.ts';
-import { IRREVERSIBLE, trifectaIn } from './tools.ts';
+import { judgeAgent, type AgentDecision } from './agent-verdict.ts';
 import { changedSince, inventoryOf, renderInventory, type Inventory } from './inventory.ts';
 import { INVENTORY_AT, renderAgent, type AgentCommand } from './agent-command.ts';
 
@@ -26,7 +26,7 @@ function baselineAt(root: string): Inventory | null {
   }
 }
 
-export function runAgent(cmd: AgentCommand): { report: string; ungated: number } {
+export function runAgent(cmd: AgentCommand): { report: string; decision: AgentDecision } {
   const scan = scanAgent(cmd.root);
   const now = inventoryOf(scan);
   const baseline = baselineAt(cmd.root);
@@ -45,14 +45,21 @@ export function runAgent(cmd: AgentCommand): { report: string; ungated: number }
   }
   if (cmd.out) writeFileSync(cmd.out, report, 'utf8');
   else console.log(report);
-  const asksAPerson = scan.guards.some((g) => g.kind === 'asks-a-person');
-  const ungated = asksAPerson ? 0 : scan.tools.filter((t) => IRREVERSIBLE.includes(t.reach)).length;
-  // The gate fails on the trifecta whether or not a person is asked: an approval step in front of
-  // one tool does not close a path that runs through three.
-  if (cmd.gate && (ungated > 0 || trifectaIn(scan.tools).complete)) process.exitCode = 1;
+  // One policy, read rather than re-derived. This used to ask `guards.some(kind === 'asks-a-person')`
+  // while the report asked whether the gate can *refuse*, so a project whose only gate discards the
+  // answer was described in bold as having a control that does nothing and still exited 0. See
+  // agent-verdict.ts: the gate fails on a tool that cannot be undone with nothing able to refuse in
+  // front of it, and on the complete trifecta - an approval step in front of one tool does not
+  // close a path that runs through three.
+  const decision = judgeAgent(scan);
+  if (cmd.gate && decision.verdict === 'blocking') process.exitCode = 1;
   // A capability nobody approved. Gated only when a baseline exists: the first run of `--inventory`
   // writes one, and failing a build because there was nothing to compare against yet would teach
   // people to pass `--inventory` without `--gate` and never come back.
   if (cmd.gate && cmd.inventory && baseline && changedSince(baseline, now).added.length > 0) process.exitCode = 1;
-  return { report, ungated };
+  // The decision, not a count. `ungated` used to be returned here and nothing anywhere read it -
+  // a number computed on every run, carried out of the function, and dropped. A caller that wants
+  // to know whether this project blocks can now ask the same question the report and the exit code
+  // ask, instead of a second number that could disagree with both.
+  return { report, decision };
 }

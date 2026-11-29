@@ -167,6 +167,15 @@ export const NOT_MEASURED: Array<{ check: string; why: string; asi?: Confidence[
       'What it cannot detect is the whole log being deleted, or lines removed from the end, and it says so in its own report rather than leaving it to be discovered',
   },
   {
+    check: 'agent (the one verdict)',
+    why:
+      'it judges nothing new, so there is no accuracy of its own to publish - and saying that is more honest than inventing a figure for it. ' +
+      'Every row it prints is a layer measured elsewhere and named in the row, and this only orders them and says which two carry the exit code. ' +
+      'The three rules are the ones `verdict/verdict.ts` is built on: nothing new is judged, the order is fixed and published so a person can predict the answer, and **"cannot say" is a real answer that is not approval**. ' +
+      'What can be checked about it is whether the policy is exercised at all, and it is: all four answers occur in the corpus on real code. Four repositories block (crewai on the complete trifecta, the official MCP servers on both rows, browser-use, nocodb), two do not (langchain, n8n), immich reads 772 files and finds no tool declaration, and saleor reads 2,627 and finds no agent at all. `gin` is the fourth: it is Go, so not one file is in a language this reads, and that is a fact about the reader rather than a finding. Pinned as `blockers`, `verdict-cannot-say` and `verdict-no-agent-found` on all nine. ' +
+      'The defect it was built for is worth keeping written down, because it is the reason a composed verdict is not merely tidier. `renderAgent` and `runAgent` each decided for themselves whether a project asks a person: the report asked whether a gate can **refuse** - the ASI09 fix - and the exit code asked only whether a gate exists. So a project with one tool that cannot be undone and one gate that discards the answer was told in bold that its only gate carries on regardless, and `--gate` exited 0 on it. The fix had landed in the prose and not in the policy, because there were two policies',
+  },
+  {
     check: 'agent (OWASP ASI02, tool misuse)',
     asi: 'ASI02',
     why:

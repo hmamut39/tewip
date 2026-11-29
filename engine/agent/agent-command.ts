@@ -10,6 +10,7 @@ import { coverageSection, type EvalEvidence, type ToolCoverage } from './tool-te
 import { GUARD_MEANS, GUARD_PREVENTS, type Guard, type GuardKind } from './guards.ts';
 import { changedSince, inventoryOf, renderInventory, type Inventory } from './inventory.ts';
 import { sharedNameSection } from './same-name.ts';
+import { judgeAgent, verdictSection } from './agent-verdict.ts';
 
 import { scanAgent, type AgentScan } from './scan.ts';
 
@@ -46,6 +47,11 @@ export function renderAgent(scan: AgentScan, root: string): string {
     return [
       '# What this agent is allowed to do',
       '',
+      // The branch where a verdict matters most. "No tool definitions were found" is a statement
+      // about what was looked for, and a reader skims past that into the framework list; the
+      // verdict puts the distinction in one word, and keeps "no agent here" apart from "something
+      // here is an agent in a shape this does not read".
+      ...verdictSection(judgeAgent(scan)),
       ...configSection(config),
       `No tool definitions were found in ${filesRead} file(s).`,
       '',
@@ -99,32 +105,14 @@ export function renderAgent(scan: AgentScan, root: string): string {
     );
   }
 
-  // The headline, because it is the sentence somebody has to act on.
+  // The verdict, which is the sentence somebody has to act on, and the one thing they sign.
   //
-  // The reassuring form of it used to be reached by finding a gate, without asking whether the
-  // gate can refuse. On a project whose only two gates discard the person's answer, this printed
-  // "Something here does ask a person" - the most prominent sentence in the report, telling a
-  // reader that a control exists, about a control that does nothing. That is OWASP ASI09 in one
-  // line, produced by the tool that checks for it, so a gate counts here only if something can
-  // act on its answer. An enforced PreToolUse hook is exempt: the harness stops the call, not this
-  // project's code, so there is no answer in the source to discard.
-  const gateCanRefuse = kinds.has('asks-a-person') && (toothless.length === 0 || config.hasEnforcedHook);
-  if (risky.length > 0 && !kinds.has('asks-a-person')) {
-    lines.push(
-      `**${risky.length} of them do something that cannot be undone, and nothing in this project stops to ask a person.**`,
-      '',
-    );
-  } else if (risky.length > 0 && !gateCanRefuse) {
-    lines.push(
-      `**${risky.length} of them do something that cannot be undone, and ${toothless.length} place(s) where this project asks a person carry on regardless of the answer.** A prompt somebody answers and nothing reads is not a gate.`,
-      '',
-    );
-  } else if (risky.length > 0) {
-    lines.push(
-      `${risky.length} of them do something that cannot be undone. Something here does ask a person - whether it stands in front of these tools is below.`,
-      '',
-    );
-  }
+  // Not assembled here any more. This file and run-agent.ts each decided for themselves whether
+  // this project asks a person, and they disagreed: the report asked whether a gate can *refuse*
+  // and the exit code asked only whether a gate exists, so a project whose only gate throws the
+  // answer away was described in bold as having a control that does nothing and passed `--gate`
+  // with exit 0. One policy now, in agent-verdict.ts, read by both.
+  lines.push(...verdictSection(judgeAgent(scan)));
 
   lines.push('## The tools', '', '| tool | reaches | where |', '| --- | --- | --- |');
   for (const t of [...tools].sort((a, b) => rank(a.reach) - rank(b.reach) || a.name.localeCompare(b.name))) {

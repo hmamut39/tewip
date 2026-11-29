@@ -13,6 +13,7 @@ import { migrationsUnder, readMigration } from '../engine/schema/schema-command.
 import { scanSecrets } from '../engine/secure/secrets.ts';
 import { scanAgent } from '../engine/agent/scan.ts';
 import { sharedNames } from '../engine/agent/same-name.ts';
+import { judgeAgent } from '../engine/agent/agent-verdict.ts';
 import { scanIac } from '../engine/iac/iac-command.ts';
 import { inventory } from '../engine/sbom/inventory.ts';
 import { imageContents } from '../engine/sbom/sbom-command.ts';
@@ -162,6 +163,7 @@ export function measure(command: Command, root: string, diff?: string): Expectat
     // patterns matched. `tools` and `guards` are what the report shows, and `injections` is the
     // one where a wrong number is an accusation.
     const scan = scanAgent(root);
+    const decision = judgeAgent(scan);
     const out: Expectation = {
       filesRead: scan.filesRead,
       tools: scan.tools.length,
@@ -209,6 +211,20 @@ export function measure(command: Command, root: string, diff?: string): Expectat
       // next shape added to tool-shapes.ts.
       'shared-tool-names': sharedNames(scan.tools).length,
       guards: scan.guards.length,
+      // The one verdict the command ends in, pinned as the three numbers that determine it rather
+      // than as a word, because an expectation here is a number. `blockers` is how many of the two
+      // rows that carry the exit code are unmet, so 0 with tools present is nothing-blocking; the
+      // two flags are the honest absences, kept apart on purpose.
+      //
+      // Pinned because this is now the sentence somebody signs, and because all four answers occur
+      // in this corpus on real code - which is the only reason the policy can be trusted at all.
+      // Four block (crewai on the trifecta, mcp-servers on both rows, browser-use, nocodb), two do
+      // not (langchain, n8n), two cannot be said (`immich` reads 772 files and finds no tool,
+      // `gin` is Go so not one file is in a language this reads) and one has no agent in it at all
+      // (`saleor`, 2,627 files read).
+      blockers: decision.blockers.length,
+      'verdict-cannot-say': decision.verdict === 'cannot-say' ? 1 : 0,
+      'verdict-no-agent-found': decision.verdict === 'no-agent-found' ? 1 : 0,
     };
     for (const g of scan.guards) out[g.kind] = (out[g.kind] ?? 0) + 1;
     for (const t of scan.tools) out[`reach-${t.reach}`] = (out[`reach-${t.reach}`] ?? 0) + 1;

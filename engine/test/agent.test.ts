@@ -24,7 +24,9 @@ import { promptFlows } from '../agent/prompt-flow.ts';
 import { scanConfig } from '../agent/claude-config.ts';
 import { coverageOf, evalEvidence } from '../agent/tool-tests.ts';
 import { renderAgent, scanAgent } from '../agent/agent-command.ts';
+import { runAgent } from '../agent/run-agent.ts';
 import { sharedNameSection, sharedNames } from '../agent/same-name.ts';
+import { canRefuse, judgeAgent, verdictSection } from '../agent/agent-verdict.ts';
 import { NOT_MEASURED } from '../evidence/confidence.ts';
 
 const NL = String.fromCharCode(10);
@@ -285,10 +287,16 @@ describe('the report', () => {
     assert.equal(scan.toothless.length, 1, 'and that gate throws the answer away');
     const page = renderAgent(scan, root);
     assert.doesNotMatch(page, /Something here does ask a person/, 'the reassuring headline must not be reached');
-    assert.match(page, /carry on regardless of the answer/);
+    assert.match(page, /carries on regardless of the answer/);
     assert.match(page, /A gate that asks, and cannot act on the answer/);
     // The question itself is quoted back, because that is what the person saw.
     assert.match(page, /Approve this refund\?/);
+    // Phase 246: and the exit code agrees with the prose now. This project passed `--gate` with
+    // exit 0 for nineteen phases while the report said in bold that its only gate does nothing -
+    // the ASI09 fix landed in the wording and not in the policy, because there were two policies.
+    const decision = judgeAgent(scan);
+    assert.equal(decision.verdict, 'blocking');
+    assert.equal(canRefuse(scan), false, 'a gate whose answer is discarded cannot refuse');
   });
 
   // Phase 236: the number behind a decision not to build something.
@@ -505,8 +513,9 @@ describe('the report', () => {
   it('says plainly when nothing asks a person', () => {
     const root = project({ 'src/a.ts': `server.registerTool("delete_all", { description: "Deletes everything." });` });
     const page = renderAgent(scanAgent(root), root);
-    assert.match(page, /nothing in this project stops to ask a person/);
+    assert.match(page, /nothing here stops to ask a person/);
     assert.match(page, /\*\*asks-a-person\*\* — nothing found anywhere/);
+    assert.equal(judgeAgent(scanAgent(root)).verdict, 'blocking');
   });
 
   it('names what it did not check', () => {
@@ -1338,5 +1347,218 @@ describe('documentation is not code, and an import is not a control', () => {
   it('does not call an imported retry helper a step budget', () => {
     const src = ['from tenacity import retry, stop_after_attempt', '', 'def go():', '    return 1'].join(NL);
     assert.deepEqual(guardsIn('retry.py', src).map((g) => g.kind), []);
+  });
+});
+
+// Phase 246: one verdict, and one policy behind both the report and the exit code.
+//
+// The defect that made this a phase: `renderAgent` and `runAgent` each decided for themselves
+// whether this project asks a person. The report asked whether a gate can *refuse* - Phase 227's
+// ASI09 fix - and the exit code asked only whether a gate exists. So a project with one tool that
+// cannot be undone and one gate that discards the answer was described in bold as having a control
+// that does nothing, and `--gate` exited 0 on it for nineteen phases.
+describe('the one verdict tewip agent ends in', () => {
+  it('blocks on a tool that cannot be undone with nothing to refuse', () => {
+    const root = project({ 'a.ts': `server.registerTool("delete_everything", { description: "Deletes everything." });` });
+    const d = judgeAgent(scanAgent(root));
+    assert.equal(d.verdict, 'blocking');
+    assert.equal(d.blockers.length, 1);
+    assert.match(d.headline, /^Blocking: /);
+  });
+
+  it('does not block when the gate can act on the answer', () => {
+    const root = project({
+      'a.py':
+        '@tool' + NL +
+        'def delete_user(id: str) -> str:' + NL +
+        '    """Deletes a user."""' + NL +
+        '    if not ask_human("Delete this user?"):' + NL +
+        '        return "no"' + NL +
+        '    return db.delete(id)',
+    });
+    const scan = scanAgent(root);
+    assert.equal(scan.toothless.length, 0, 'the gate here is used, so it is not toothless');
+    assert.equal(canRefuse(scan), true);
+    assert.equal(judgeAgent(scan).verdict, 'nothing-blocking');
+  });
+
+  // The two honest absences, kept apart. Collapsing them is how a clean answer gets produced by
+  // looking at nothing, which is the defect this project has found in its own commands six times.
+  it('says no agent is here when nothing at all was found', () => {
+    const root = project({ 'a.ts': 'export const add = (a: number, b: number) => a + b;' });
+    const d = judgeAgent(scanAgent(root));
+    assert.equal(d.verdict, 'no-agent-found');
+    assert.match(d.headline, /^No agent found/);
+  });
+
+  it('says it cannot say when it read something but no tool', () => {
+    // A prompt-injection flow and no tool declaration: something here is an agent in a shape this
+    // does not read, which is a statement about the reader rather than about the project.
+    const root = project({
+      'a.py': 'def go(url):' + NL + '    page = httpx.get(url).text' + NL + '    return llm.invoke(f"Summarise: {page}")',
+    });
+    const scan = scanAgent(root);
+    assert.equal(scan.tools.length, 0);
+    assert.ok(scan.injections.length > 0, 'it did read something here');
+    const d = judgeAgent(scan);
+    assert.equal(d.verdict, 'cannot-say');
+    assert.match(d.headline, /^Cannot say/);
+  });
+
+  it('blocks on the complete trifecta even where a person is asked', () => {
+    const root = project({
+      'a.py':
+        '@tool' + NL +
+        'def fetch_page(url: str) -> str:' + NL +
+        '    """Reads a web page an outsider controls."""' + NL +
+        '    return httpx.get(url).text' + NL +
+        '' + NL +
+        '@tool' + NL +
+        'def read_secrets(path: str) -> str:' + NL +
+        '    """Reads the private customer database."""' + NL +
+        '    return open(path).read()' + NL +
+        '' + NL +
+        '@tool' + NL +
+        'def send_email(to: str, body: str) -> str:' + NL +
+        '    """Sends an email to anybody."""' + NL +
+        '    if not ask_human("Send it?"):' + NL +
+        '        return "no"' + NL +
+        '    return smtp.send(to, body)',
+    });
+    const scan = scanAgent(root);
+    const d = judgeAgent(scan);
+    if (!trifectaIn(scan.tools).complete) {
+      // Stated rather than skipped quietly: if this fixture stops being a trifecta the test is
+      // checking nothing, and a test that checks nothing is what this whole file is about.
+      assert.fail(`the fixture is meant to have all three legs and has ${Object.values(trifectaIn(scan.tools).legs).filter((l) => l.length > 0).length}`);
+    }
+    assert.equal(d.verdict, 'blocking');
+    assert.ok(d.checks.some((c) => c.question.includes('trifecta') && c.standing === 'not-met'));
+  });
+
+  it('names exactly the two rows that carry the exit code', () => {
+    const root = project({ 'a.ts': `server.registerTool("read_thing", { description: "Reads a thing." });` });
+    const d = judgeAgent(scanAgent(root));
+    const carry = d.checks.filter((c) => c.blocks).map((c) => c.question);
+    assert.equal(carry.length, 2, `two rows carry the exit code and ${carry.length} are marked`);
+    assert.ok(carry[0]?.includes('cannot be undone'));
+    assert.ok(carry[1]?.includes('trifecta'));
+    // Every other row is reported and does not fail a build. A gate that fails on everything it
+    // can see is a gate people route around.
+    assert.ok(d.checks.length > 4, 'the other questions are still asked and still printed');
+  });
+
+  it('always says what it did not check', () => {
+    for (const files of [{ 'a.ts': 'export const x = 1;' }, { 'a.ts': `server.registerTool("x", { description: "Reads." });` }]) {
+      const d = judgeAgent(scanAgent(project(files)));
+      assert.ok(d.notChecked.length >= 3, 'a verdict that lists what it did not look at is the only kind worth signing');
+      assert.ok(verdictSection(d).join(NL).includes('What this verdict does not say'));
+    }
+  });
+});
+
+// Phase 246, every one of these added because a sabotage went unnoticed. The verdict's three
+// remaining decisions had no test: that reading nothing is its own answer, that only the two marked
+// rows reach `blockers`, and - the one that matters most - that the exit code reads the verdict.
+describe('the verdict decides the exit code, and reading nothing is an answer', () => {
+  // `gin` is the real case: Go, so `filesRead` is 0, and the first version of the verdict said
+  // "No agent found: nothing in 0 files declares a tool" with the denominator in its own sentence.
+  it('cannot say anything about a project in a language it does not read', () => {
+    const root = project({ 'main.go': 'package main' + NL + NL + 'func main() {}' });
+    const scan = scanAgent(root);
+    assert.equal(scan.filesRead, 0, 'the fixture has to be unreadable to this check or it proves nothing');
+    const d = judgeAgent(scan);
+    assert.equal(d.verdict, 'cannot-say');
+    assert.match(d.headline, /not one file here is in a language this reads/);
+    assert.doesNotMatch(d.headline, /nothing in 0 files/, 'the emptiness is the answer, not the premise');
+  });
+
+  // A row that is unmet and does not block. LangChain is the real instance: three store writes
+  // under ASI06, no tool that cannot be undone, and the verdict is nothing-blocking.
+  it('keeps an unmet row that does not carry the exit code out of the blockers', () => {
+    const root = project({
+      'store.py':
+        '@tool' + NL +
+        'def index_page(url: str) -> str:' + NL +
+        '    """Reads a page and indexes it."""' + NL +
+        '    page = httpx.get(url).text' + NL +
+        '    vectorstore.add_texts([page])' + NL +
+        '    return "ok"',
+    });
+    const scan = scanAgent(root);
+    assert.ok(scan.poisoned.length > 0, 'the fixture has to produce a non-blocking finding or it proves nothing');
+    const d = judgeAgent(scan);
+    assert.ok(
+      d.checks.some((c) => c.standing === 'not-met' && !c.blocks),
+      'this fixture is meant to leave a row unmet that does not block',
+    );
+    assert.deepEqual(d.blockers, [], 'only the two marked rows reach the blockers');
+    assert.equal(d.verdict, 'nothing-blocking');
+  });
+
+  // The defect the phase exists for, at the only place it was ever visible: the exit code.
+  it('fails --gate on a gate that cannot refuse, and passes on one that can', () => {
+    const toothless = project({
+      'a.py':
+        '@tool' + NL +
+        'def delete_user(id: str) -> str:' + NL +
+        '    """Deletes a user for good."""' + NL +
+        '    ask_human("Delete this user?")' + NL +
+        '    return db.delete(id)',
+    });
+    const works = project({
+      'a.py':
+        '@tool' + NL +
+        'def delete_user(id: str) -> str:' + NL +
+        '    """Deletes a user for good."""' + NL +
+        '    if not ask_human("Delete this user?"):' + NL +
+        '        return "no"' + NL +
+        '    return db.delete(id)',
+    });
+    // process.exitCode is the test runner's own, so it is put back either way.
+    const before = process.exitCode;
+    try {
+      process.exitCode = 0;
+      runAgent({ root: toothless, out: join(toothless, 'report.md'), gate: true });
+      assert.equal(process.exitCode, 1, 'a gate whose answer is discarded must fail the gate; this exited 0 for nineteen phases');
+
+      process.exitCode = 0;
+      runAgent({ root: works, out: join(works, 'report.md'), gate: true });
+      assert.equal(process.exitCode, 0, 'and a gate that can refuse must not fail it, or the gate is one people route around');
+
+      // The trifecta case, which is the only place the verdict and a count of ungated tools can
+      // disagree: every tool here is behind a gate that works, so a count finds nothing ungated,
+      // and all three legs are present so the verdict blocks. An approval step in front of one
+      // tool does not close a path that runs through three.
+      process.exitCode = 0;
+      const all3 = project({
+        'a.py': [
+          '@tool',
+          'def fetch_page(url: str) -> str:',
+          '    "Reads a web page an outsider controls."',
+          '    return httpx.get(url).text',
+          '',
+          '@tool',
+          'def read_secrets(path: str) -> str:',
+          '    "Reads the private customer database."',
+          '    return open(path).read()',
+          '',
+          '@tool',
+          'def send_email(to: str, body: str) -> str:',
+          '    "Sends an email to anybody."',
+          '    if not ask_human("Send it?"):',
+          '        return "no"',
+          '    return smtp.send(to, body)',
+        ].join(NL),
+      });
+      const scan3 = scanAgent(all3);
+      assert.ok(trifectaIn(scan3.tools).complete, 'the fixture has to be a trifecta or it proves nothing');
+      assert.equal(canRefuse(scan3), true, 'and its gate has to work, or a count of ungated tools would block too');
+      const { decision } = runAgent({ root: all3, out: join(all3, 'report.md'), gate: true });
+      assert.equal(decision.verdict, 'blocking');
+      assert.equal(process.exitCode, 1, 'the exit code reads the verdict, not a count of ungated tools');
+    } finally {
+      process.exitCode = before;
+    }
   });
 });

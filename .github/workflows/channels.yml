@@ -19,6 +19,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The whole history, because the content half of this check needs it and had been
+          # answering "ok" without it since Phase 176. `actions/checkout` fetches one commit by
+          # default, and in a shallow clone the root commit looks to git like it introduced every
+          # line of every file - so "what changed since this version was set" came back empty and
+          # npm read as current while three files had changed. The script now refuses outright on a
+          # shallow clone, so this and that guard are two halves of the same fix: without the depth
+          # it would say "cannot answer" every night, which is honest and useless.
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: '24'

@@ -54,19 +54,46 @@ function hoursSinceTag(version: string): number | null {
  * check that cannot run must say so rather than return a clean answer, which is the mistake this
  * whole file exists to avoid making.
  */
-function changedSinceVersionSet(
+export function changedSinceVersionSet(
   versionFile: string,
   version: string,
   pathspecs: string[],
+  cwd?: string,
 ): { changedSince?: string[]; contentProblem?: string; ageHours?: number | null } {
-  const git = (args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const git = (args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], cwd }).trim();
+
+  // Asked first, and asked of git rather than inferred from a result.
+  //
+  // This check has been reporting "ok" in CI since Phase 176, which is the whole reason it exists.
+  // `actions/checkout` fetches one commit by default, and in a shallow clone the root commit looks
+  // to git like it introduced every line of every file - so `git log -S '"version": "0.88.0"'`
+  // answers **HEAD**, the diff is HEAD against HEAD, nothing has changed, and the channel reads
+  // "has 0.88.0." with no caveat at all. Locally, with history, the same run said STALE and named
+  // three files. CI and local disagreeing was about an input: the clone depth.
+  //
+  // The guard below assumed the symptom would be *no* match. It is the opposite: a shallow clone
+  // always matches, and fails towards clean. So the depth is now asked about directly, and
+  // channels.yml fetches the full history so the question can actually be answered.
+  let shallow = '';
+  try {
+    shallow = git(['rev-parse', '--is-shallow-repository']);
+  } catch (error) {
+    return { contentProblem: `git could not be read (${error instanceof Error ? error.message.split('\n')[0] : 'unknown'})` };
+  }
+  if (shallow === 'true') {
+    return {
+      contentProblem:
+        'this is a shallow clone, so what changed since the version was set cannot be read. Its root commit looks like it introduced every line of every file, which would make this check answer "nothing changed" whatever is true',
+    };
+  }
+
   let setAt = '';
   try {
     setAt = git(['log', '-1', '--format=%H', '-S', `"version": "${version}"`, '--', versionFile]);
   } catch (error) {
     return { contentProblem: `git could not be read (${error instanceof Error ? error.message.split('\n')[0] : 'unknown'})` };
   }
-  if (!setAt) return { contentProblem: `no commit in this checkout sets version ${version} in ${versionFile} - a shallow clone cannot answer this` };
+  if (!setAt) return { contentProblem: `no commit in this checkout sets version ${version} in ${versionFile}` };
   // How old this version is, measured from when it was set rather than from the repository's own
   // release tag. The extension has its own version line and is usually many releases behind the
   // tag that last shipped it, so borrowing the repository's tag age would report a version bumped

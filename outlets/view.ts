@@ -41,7 +41,7 @@ export const PLAIN_CATEGORY: Record<DiagnosisCategory, string> = {
 };
 
 /** A zero-width space: invisible, but it stops GitHub from reading the text around it as syntax. */
-const ZWSP = '​';
+const ZWSP = '\u200B';
 
 /**
  * Markdown-safe single line from a test run: no backticks, pipes or line breaks. Test names and

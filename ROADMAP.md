@@ -4631,8 +4631,12 @@ What it cannot check is whether an explanation is *good* - only that one is give
 ## Where this log stops
 
 **The phase log above ends at Phase 83 (2026-10-21). It has not been kept since, and the work did
-not stop.** As of 2026-11-15 the project is at Phase 183: a hundred phases are recorded in the git
-history and nowhere else.
+not stop.** As of 2026-11-29 the project is at Phase 245: a hundred and sixty phases are recorded
+in the git history and nowhere else.
+
+That “as of” line is now held to the git history by engine/test/roadmap.test.ts, because it had
+already gone stale once - it said Phase 183 while the project was at 244, which is the same defect
+this section exists to prevent, one paragraph further down.
 
 This is written here because the alternative is worse. A document that reads as the plan, and that
 stops a hundred phases short without saying so, is the same defect this project spends its phases
@@ -4651,6 +4655,34 @@ The sections below this one are **not** stale. The planned phases above (15 to 2
 own status line and every one of them is built. The design principles, the Reality Check Gate, the
 anti-scope-creep rules and the working agreement are all still in force, and Phase 178 and Phase 183
 were both argued directly from principle 4.
+
+## The plan now (agreed 2026-11-28, written down 2026-11-29)
+
+Kept here rather than in a conversation, because the conversation it was agreed in has already been
+compacted once and a plan nobody can re-read is not a plan.
+
+**Both halves stay.** Tewip proves test quality *and* audits agents. The second is what nobody else
+answers; the first is what gets it installed.
+
+1. **Real agent repositories in the corpus.** Done. Four agents pinned - the official MCP servers,
+   browser-use, CrewAI and LangChain - in a corpus of eighteen. Every figure the agent checks
+   publish used to rest on planted examples; the OWASP ASI02, ASI06 and ASI09 populations are real
+   now, and each repository found defects in the one before it. Phases 238-244.
+2. **`tewip agent` becomes first-class: one verdict, and a report somebody can sign.** The audit
+   currently ends in a long report plus an exit code. An IT department signs a verdict, and an
+   auditor keeps an artifact. This wires the agent audit into `attest` so the answer can be sealed
+   and checked later, the way a test run already can. Next.
+3. **The front page rewritten around the audit.** The README leads with test quality, and the
+   sentence nobody else can say is "it audits your agent harness, by reading it, before it runs".
+4. **A dashboard, in a separate repository, paid and self-hostable.** This is the thing people pay
+   for. It is deliberately not in this repo, which is how the anti-scope-creep rule below -
+   no multi-tenancy, billing or user accounts at any phase in this repo - is honoured rather than
+   bent.
+
+What is *not* in this plan, and was considered: an agent harness of Tewip's own. Tewip already has
+one, and the market term describes the runtime around a model - the loop, tool dispatch with
+permission validation, context management. Every one of the eight OWASP risks measured here is a
+property of somebody else's harness, which is the thing being audited.
 
 ## Definition of Success
 Two weeks of real team usage with triage time dropping from 3 hours to under 20 minutes.

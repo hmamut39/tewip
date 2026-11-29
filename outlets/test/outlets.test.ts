@@ -180,7 +180,7 @@ describe('comment text from a test run is made safe', () => {
   it('stops pings, links, images and HTML while keeping the text readable', () => {
     const out = clean('fails for @octocat ![x](https://evil/p.png) [click](https://evil) <img src=x>');
     assert.doesNotMatch(out, /@octocat/, 'no live mention');
-    assert.match(out, /@​octocat/);
+    assert.match(out, /@\u200Boctocat/);
     assert.doesNotMatch(out, /\]\(https/, 'no live link or image');
     assert.doesNotMatch(out, /<img/, 'no raw HTML');
   });

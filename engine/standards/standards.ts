@@ -90,7 +90,7 @@ export function readStandard(file: string, rawText: string): Standard {
   //
   // This is the second time this function has lost every rule on Windows for an invisible
   // character. The note below is about the first.
-  const text = lf(rawText.replace(/^﻿/, ''));
+  const text = lf(rawText.replace(/^\uFEFF/, ''));
   const front = /^---\n([\s\S]*?)\n---/.exec(text);
   const body = front ? text.slice(front[0].length).trim() : text.trim();
   const standard: Standard = { name, description: '', appliesTo: [], rules: [], guidance: body, unusable: '' };

@@ -291,7 +291,7 @@ describe('reading somebody else source the same way everywhere', () => {
   it('strips carriage returns and a byte order mark', async () => {
     const { normalise } = await import('../quality/source-text.ts');
     assert.equal(normalise('a\r\nb\r\n'), 'a\nb\n');
-    assert.equal(normalise('﻿first'), 'first');
+    assert.equal(normalise('\uFEFFfirst'), 'first');
     assert.equal(normalise('already\nfine'), 'already\nfine');
   });
 

@@ -182,6 +182,10 @@ export function measure(command: Command, root: string, diff?: string): Expectat
       // Pinned because the direction is what this check gets right or wrong, and nocodb is the one
       // repository in the corpus with real MCP annotations to be wrong about.
       'under-claims': scan.tools.filter((t) => t.under).length,
+      // OWASP ASI08: a model or agent called over raw HTTP with nothing to stop the wait. Pinned
+      // because the population is five files in the whole corpus, so a number that small has to be
+      // re-derived rather than remembered.
+      hangs: scan.hangs.length,
       guards: scan.guards.length,
     };
     for (const g of scan.guards) out[g.kind] = (out[g.kind] ?? 0) + 1;

@@ -52,7 +52,7 @@ const REACH_READS: Record<Reach, string> = {
 
 
 export function renderAgent(scan: AgentScan, root: string): string {
-  const { tools, injections, poisoned, borrowed, executes, toothless, doors, guards, filesRead, emptyBudget, config, coverage, evals } = scan;
+  const { tools, injections, poisoned, borrowed, executes, toothless, hangs, doors, guards, filesRead, emptyBudget, config, coverage, evals } = scan;
   const lines = ['# What this agent is allowed to do', ''];
 
   if (tools.length === 0) {
@@ -78,7 +78,7 @@ export function renderAgent(scan: AgentScan, root: string): string {
       // read. None of those five needs a declared tool to exist. ASI05 is the clearest case -
       // running the model's answer with `exec` requires no tool declaration at all, so the project
       // most likely to have it is exactly the one whose tool list comes back empty.
-      ...flowSections(injections, executes, borrowed, poisoned, doors),
+      ...flowSections(injections, executes, borrowed, poisoned, hangs, doors),
     ].join(NL);
   }
 
@@ -191,7 +191,7 @@ export function renderAgent(scan: AgentScan, root: string): string {
     );
   }
 
-  lines.push(...flowSections(injections, executes, borrowed, poisoned, doors));
+  lines.push(...flowSections(injections, executes, borrowed, poisoned, hangs, doors));
 
   lines.push('## The lethal trifecta', '');
   if (trifecta.complete) {

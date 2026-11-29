@@ -27,6 +27,7 @@ import { measure as supplyRecall } from '../../eval/supply-recall.ts';
 import { measure as executionRecall } from '../../eval/execution-recall.ts';
 import { measure as refusalRecall } from '../../eval/refusal-recall.ts';
 import { measure as claimRecall } from '../../eval/claim-recall.ts';
+import { measure as hangRecall } from '../../eval/hang-recall.ts';
 import { measure as doorRecall } from '../../eval/door-recall.ts';
 import { measure as goalRecall } from '../../eval/goal-recall.ts';
 import { measure as infraRecall } from '../../eval/infra-recall.ts';
@@ -135,6 +136,15 @@ const HARNESSES: Record<string, () => Counts> = {
   },
   supply: () => {
     const { flows, decoys } = supplyRecall();
+    return {
+      found: flows.filter((f) => f.found).length,
+      of: flows.length,
+      accused: decoys.filter((d) => d.found).length,
+      decoys: decoys.length,
+    };
+  },
+  hang: () => {
+    const { flows, decoys } = hangRecall();
     return {
       found: flows.filter((f) => f.found).length,
       of: flows.length,
@@ -288,19 +298,22 @@ describe('where a precision figure is pinned', () => {
     // Any other unpinned row is a precision claim with nothing behind it. The list is named rather
     // than counted: a comment saying "the two rows" is the same stale-by-omission shape this file
     // exists to catch, and it had already drifted to three before anyone looked.
-    const unpinned = MEASURED.filter((r) => !r.pinnedIn).map((r) => r.check);
+    // Sorted, because the order carries no meaning and an ordered assertion broke the moment the
+    // agent rows moved to their own module. The point of naming them rather than counting them
+    // is that a new unpinned row has to be added here deliberately; sorting keeps that.
+    const unpinned = MEASURED.filter((r) => !r.pinnedIn).map((r) => r.check).sort();
     assert.deepEqual(
       unpinned,
       [
-        'agent (tool servers fetched at every start)',
-        'infra (Terraform)',
-        'infra (Docker)',
-        'agent (the guards)',
-        'agent (memory poisoning)',
         'agent (an interface others can reach)',
         'agent (goal hijack)',
+        'agent (memory poisoning)',
         'agent (prompt-injection flows)',
-      ],
+        'agent (the guards)',
+        'agent (tool servers fetched at every start)',
+        'infra (Docker)',
+        'infra (Terraform)',
+      ].sort(),
       `these precision figures are neither pinned nor counted from decoys: ${unpinned.join(', ')}`,
     );
   });

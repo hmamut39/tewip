@@ -8,10 +8,11 @@
 import type { PromptFlow } from './prompt-flow.ts';
 import type { IdentityFlow } from './identity-flow.ts';
 import type { ExecutionFlow } from './execution-flow.ts';
+import type { HangRisk } from './no-deadline.ts';
 import type { MemoryFlow } from './memory-flow.ts';
 import type { AgentDoor } from './agent-door.ts';
 
-export function flowSections(injections: PromptFlow[], executes: ExecutionFlow[], borrowed: IdentityFlow[], poisoned: MemoryFlow[], doors: AgentDoor[]): string[] {
+export function flowSections(injections: PromptFlow[], executes: ExecutionFlow[], borrowed: IdentityFlow[], poisoned: MemoryFlow[], hangs: HangRisk[], doors: AgentDoor[]): string[] {
   const lines: string[] = [];
     if (injections.length > 0) {
       const armed = injections.filter((i) => i.withTools);
@@ -116,6 +117,32 @@ export function flowSections(injections: PromptFlow[], executes: ExecutionFlow[]
         'What this does **not** say is whether that store is ever read back into a prompt. It is read in a ' +
           'later request, by code this check does not follow, so the finding is that the door exists rather ' +
           'than that somebody walked through it.',
+        '',
+      );
+    }
+
+    if (hangs.length > 0) {
+      lines.push(
+        '## A model or another agent, called with nothing to stop the wait',
+        '',
+        `${hangs.length} place(s) call a model or another agent over raw HTTP with no deadline. \`fetch\` has no default`,
+        'request timeout and neither does Python’s `requests`, so a server that accepts the connection and then goes',
+        'quiet is waited on forever - and whatever is waiting on this agent waits too.',
+        '',
+      );
+      for (const h of hangs.slice(0, 20)) {
+        lines.push(`- ${h.file}:${h.line} — \`${h.call}\` to ${h.what} (\`${h.endpoint}\`)`);
+        lines.push(`  \`${h.evidence}\``);
+      }
+      if (hangs.length > 20) lines.push(`…and ${hangs.length - 20} more`);
+      lines.push(
+        '',
+        'OWASP calls this ASI08, Cascading Failures, and the Model Context Protocol states the rule for the same reason:',
+        'implementations **"SHOULD establish timeouts for all sent requests"**, to guard against hung connections and',
+        'resource exhaustion - and should enforce a maximum regardless of progress, so a peer cannot hold a request open',
+        'by talking. What this does **not** report is an SDK call: the OpenAI and Anthropic clients ship their own',
+        'defaults and the MCP TypeScript SDK uses sixty seconds, so only a hand-written HTTP call is on its own. Nor does',
+        'it judge whether a deadline is long enough - the finding is that there is none.',
         '',
       );
     }

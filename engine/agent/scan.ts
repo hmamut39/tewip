@@ -12,6 +12,7 @@ import { memoryFlows, type MemoryFlow } from './memory-flow.ts';
 import { identityFlows, type IdentityFlow } from './identity-flow.ts';
 import { executionFlows, type ExecutionFlow } from './execution-flow.ts';
 import { toothlessGates, type ToothlessGate } from './gate-refuses.ts';
+import { hangRisks, type HangRisk } from './no-deadline.ts';
 import { agentDoors, type AgentDoor } from './agent-door.ts';
 import { budgetSetToNothing, guardsIn, type Guard } from './guards.ts';
 import { scanConfig, type ConfigScan } from './claude-config.ts';
@@ -66,6 +67,8 @@ export interface AgentScan {
   executes: ExecutionFlow[];
   /** A gate that asks a person and cannot act on the answer. OWASP ASI09. */
   toothless: ToothlessGate[];
+  /** A model or agent called over raw HTTP with nothing to stop the wait. OWASP ASI08. */
+  hangs: HangRisk[];
   /** An agent interface bound beyond this machine. OWASP ASI07. */
   doors: AgentDoor[];
   guards: Guard[];
@@ -88,6 +91,7 @@ export function scanAgent(root: string): AgentScan {
   const borrowed: IdentityFlow[] = [];
   const executes: ExecutionFlow[] = [];
   const toothless: ToothlessGate[] = [];
+  const hangs: HangRisk[] = [];
   const doors: AgentDoor[] = [];
   const guards: Guard[] = [];
   let emptyBudget: AgentScan['emptyBudget'] = null;
@@ -128,6 +132,7 @@ export function scanAgent(root: string): AgentScan {
     borrowed.push(...identityFlows(where, text));
     executes.push(...executionFlows(where, text, blanked));
     toothless.push(...toothlessGates(where, text, blanked));
+    hangs.push(...hangRisks(where, text, blanked));
     doors.push(...agentDoors(where, text));
     guards.push(...guardsIn(where, text, blanked));
     if (!emptyBudget) {
@@ -149,6 +154,7 @@ export function scanAgent(root: string): AgentScan {
     borrowed,
     executes,
     toothless,
+    hangs,
     doors,
     guards,
     filesRead,

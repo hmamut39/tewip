@@ -383,14 +383,13 @@ describe('a project reached by two paths is one project', () => {
     assert.equal(idOf(join(link, 'pkg')), direct, 'reaching one project by two paths must not make it two projects');
   });
 
-  // Driven directly, because once both paths are real this cannot be produced from a real
-  // directory - and a test that could only assert "this never happens" would pass whether the
-  // guard existed or not. That is exactly what the first version of it did.
-  it('publishes no identity rather than one that climbs out of its own repository', () => {
+  // Driven directly on git's own answer, which is what `--show-prefix` returns: empty at the root,
+  // `packages/bot/` below it, always with forward slashes and a trailing one.
+  it('reads where in the repository this is from git rather than computing it', () => {
     const O = 'https://github.com/someone/mono';
-    assert.equal(identityFor(O, '/repo', '/repo'), O, 'the repository root is the repository');
-    assert.equal(identityFor(O, '/repo', join('/repo', 'packages', 'bot')), `${O}#packages/bot`);
-    // The shape the symlink defect produced: `…#../link-1796487806945/pkg`.
-    assert.equal(identityFor(O, '/repo', '/elsewhere/pkg'), '', 'a path that escapes its repository is not an identity');
+    assert.equal(identityFor(O, ''), O, 'the repository root is the repository');
+    assert.equal(identityFor(O, 'packages/bot/'), `${O}#packages/bot`);
+    assert.equal(identityFor(O, `packages/bot/${NL}`), `${O}#packages/bot`, 'git ends its answer with a newline');
+    assert.equal(identityFor(O, '   '), O, 'whitespace is not a path inside the repository');
   });
 });

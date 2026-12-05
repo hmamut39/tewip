@@ -12,8 +12,8 @@
 // symlinks, so on macOS, where every temporary directory is a symlink, subtracting one from the
 // other produced a path that climbed out of the repository it was supposed to be inside.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PROJECT_ROOT } from '../../reporters/store.ts';
 
 /**
@@ -48,18 +48,18 @@ export function toolVersion(): string {
 /**
  * The identity of a place in a repository: the origin, and where inside it this is.
  *
- * Pure, and exported, so the branches below can be shown rather than argued for. The escaping case
- * is the reason: once both paths are real it cannot be produced from a real directory, so a test
- * driving `originOf` could only ever assert that it does not happen - which passes whether the
- * guard is there or not. A guard with a vacuous test around it is worse than no guard, because it
- * reads as protection.
+ * `prefix` is git's own answer to "where in the repository is this?" - `rev-parse --show-prefix`,
+ * which is empty at the root and `packages/bot/` below it, always with forward slashes.
+ *
+ * It used to be computed instead, by subtracting the repository root from the audited path, and
+ * that cost two phases. Subtracting two independently-derived paths means agreeing with another
+ * program about symlinks (macOS temporary directories are symlinks and `resolve` does not follow
+ * them), about 8.3 short names (`RUNNER~1`), about drive-letter case and about separators - and
+ * disagreeing about any one of them produces a wrong answer, not an error. Asking the program that
+ * already knows removes the whole class rather than the instance that was found.
  */
-export function identityFor(origin: string, top: string, here: string): string {
-  const within = relative(top, here).split(SLASH).join('/');
-  // A path that climbs out of the repository it is supposed to be inside is not an identity; it is
-  // evidence that the two paths were never comparable. Better none than a string that looks like
-  // one and matches nothing.
-  if (within.startsWith('..')) return '';
+export function identityFor(origin: string, prefix: string): string {
+  const within = prefix.trim().replace(/^[/\\]+|[/\\]+$/g, '');
   return within ? `${origin}#${within}` : origin;
 }
 
@@ -87,14 +87,12 @@ export function originOf(root: string): string {
     //
     // It is also the honest answer for a monorepo, where `packages/bot` and `packages/web` are two
     // agents in one repository and the repository alone cannot tell them apart.
-    // Both sides through `realpathSync`, because `git` answers with the real path and `resolve`
-    // does not follow symlinks. On macOS every temporary directory is a symlink - `/var/folders/…`
-    // is `/private/var/folders/…` - so this subtraction produced `..\link-1796487806945\pkg`
-    // instead of `pkg`, and the identity became a repository plus a path that escapes it. Windows
-    // temporary directories are not symlinks, which is why only CI saw it; reproduced locally
-    // through a junction rather than guessed at from the log.
-    const top = realpathSync(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim());
-    return identityFor(origin, top, realpathSync(resolve(root)));
+    //
+    // Asked of git rather than computed. See `identityFor`: subtracting the repository root from
+    // the audited path meant agreeing with git about symlinks, short names, drive case and
+    // separators, and it was wrong on macOS and then wrong on Windows in two different ways.
+    const prefix = execFileSync('git', ['rev-parse', '--show-prefix'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return identityFor(origin, prefix);
   } catch {
     return '';
   }

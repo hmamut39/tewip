@@ -13,9 +13,9 @@ export const AGENT_MEASURED: Confidence[] = [
     command: 'agent',
     precision: '0 invented tools and 0 invented flows across 16,789 files of real code, pinned in the corpus. It reads 69 of the official MCP servers’ tools, which is all of them bar a handful whose names are not written down anywhere a reader can find: a name held in a `const` beside the registration resolves, and so does one held in an enum member (`name=GitTools.STATUS.value`, how the git server names all fourteen of its tools). Both are one named value in one file. **That repository also found the two worst false positives this check has had** - four correctly annotated tools accused of lying because a weak word anywhere in a name could overrule an author, and `git_checkout` classified as a tool that moves money',
     pinnedIn: ['gpt-researcher', 'metagpt', 'langchain', 'crewai', 'mcp-servers', 'browser-use', 'n8n', 'nocodb', 'immich', 'saleor', 'gin'],
-    recall: '20 of 20 tool shapes read, 0 of 6 decoys invented',
+    recall: '21 of 21 tool shapes read, 0 of 6 decoys invented',
     from: 'eval/agent-recall.ts',
-    measured: { found: 20, of: 20, accused: 0, decoys: 6 },
+    measured: { found: 21, of: 21, accused: 0, decoys: 6 },
     groundTruth: "the shape each framework's own quickstart declares a tool in",
   },
   {

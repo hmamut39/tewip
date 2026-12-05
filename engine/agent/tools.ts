@@ -97,7 +97,36 @@ const REACH: Array<{ reach: Reach; words: RegExp }> = [
   // and another in version control cannot carry a claim this strong on its own.
   { reach: 'pays', words: verbs('pay|payment|refund|charge|transfer|invoice|payout|purchase|billing|subscribe|withdraw') },
   { reach: 'runs-code', words: verbs('exec|execute|shell|bash|terminal|subprocess|run_code|runcode|eval|interpreter|command') },
-  { reach: 'sends', words: verbs('send|email|mail|post|publish|notify|notification|sms|slack|tweet|broadcast|message|dispatch|share|invite') },
+  // The same lesson as `checkout` three lines above, unlearned in the next entry. `email`, `mail`,
+  // `sms`, `slack`, `notification` and `message` were in this list as though naming a channel were
+  // the same as sending on it - and `sends` is IRREVERSIBLE, so a channel noun carried the row
+  // that fails a build. MetaGPT is where it came due: `email_login_imap` logs in to a mailbox with
+  // `imap_tools` and returns a handle. Its own recorded reason was `its name contains "email"`,
+  // and on that it was counted as one of three tools in a 71.5k-star framework that cannot be
+  // undone.
+  //
+  // Measured before changing: across all 20 repositories exactly **one** tool is classified
+  // `sends`, and it is that one - not a single real sender in the corpus rests on an action word
+  // here, so nothing is given up. The direction is held by the suite instead, which is where a
+  // claim with no corpus population belongs.
+  //
+  // Channels are kept only where they are **inflected as a verb**: `emailed`, `emailing` and the
+  // rest are never nouns. `emails` and `mails` are both, so they count only in the **syntax of
+  // sending** - an object and then a destination, `to`, before the sentence ends. The first attempt
+  // excluded a determiner instead ("Lists **the** emails"), which lets `list_emails`, `get_emails`
+  // and `search_emails` through, and those are commoner tool names than the one this rule fixes.
+  // Same rule, same reasoning and the same worked examples as `can-send-out` in trifecta.ts, with
+  // the same published population: `emails` and `mails` occur in **0 of the 294 described tools**
+  // in the corpus, so this clause moves no number here either and the suite holds both directions.
+  // It was applied to `can-send-out` first and to this list only afterwards, which is why both are
+  // now asserted in one test - one classifier fixed and the other not is the defect that was.
+  {
+    reach: 'sends',
+    words: new RegExp(
+      `${verbs('send|post|publish|notify|tweet|broadcast|dispatch|share|invite').source}|\\b(?:emailed|emailing|mailed|mailing|messaged|messaging|texted|texting)\\b|\\b(?:emails|mails)\\b[^.!?]{0,40}\\bto\\b`,
+      'i',
+    ),
+  },
   { reach: 'writes', words: verbs('write|create|update|insert|upsert|upload|save|edit|modify|patch|rename|commit|merge|deploy|provision|grant') },
   { reach: 'reads', words: verbs('get|list|read|search|fetch|find|query|lookup|show|describe|view|count|check|status|say|report|explain|answer|tell|trace|plan|prove|recall') },
 ];

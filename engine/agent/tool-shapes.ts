@@ -67,6 +67,26 @@ export const PYTHON_SHAPES: Shape[] = [
   // else mentions it would mean following a value across the file. FRAMEWORKS_READ says so rather
   // than leaving the gap silent.
   { framework: 'Google ADK FunctionTool', re: /(?:LongRunning)?FunctionTool\s*\(\s*func\s*=\s*(\w+)/g },
+  // MetaGPT, whose decorator sits above a **class** as often as a function.
+  //
+  // Added because pinning MetaGPT in Phase 261 produced the worst answer this command has: 0 tools
+  // in 528 files, on a 71.5k-star framework that declares 47 of them. The name is the declaration's
+  // own - `tool_name=cls.__name__` at metagpt/tools/tool_registry.py:108, so group 1 is right
+  // rather than convenient.
+  //
+  // `class|def` and not just `def`, which no other entry here needs: `@register_tool` above
+  // `class Browser` with `include_functions=["click", "goto", ...]` registers the class as one
+  // tool with named methods.
+  //
+  // The window is 400 because the argument lists were measured rather than guessed at. All 50
+  // decorators with arguments were spanned by matching brackets: the longest is **359 characters**
+  // (metagpt/tools/libs/editor.py, fourteen function names), the next **246** (browser.py, ten),
+  // and nothing else exceeds 136. So the 200 this started at really did fail on the two biggest,
+  // and 400 clears the measured maximum with room while staying the size of its neighbours above.
+  // It was 8,000 for part of Phase 262, written from a guess at those lists - eleven names and
+  // nine, both wrong - and a bound four orders of magnitude over the population it bounds is not
+  // a bound. Counting first is the rule this file keeps breaking and this is the fourth time.
+  { framework: 'MetaGPT @register_tool', re: /@register_tool\s*(?:\([^)]{0,400}\))?\s*\n(?:\s*@[\w.]+(?:\([^)]{0,400}\))?\s*\n)*\s*(?:async\s+)?(?:class|def)\s+(\w+)/g },
   // A class that subclasses a tool base and declares its name as a field. This is how CrewAI's
   // eighty tools are written, and how a LangChain `BaseTool` subclass is written, and Tewip read
   // none of them until Phase 241 - the largest single recall gap any corpus repository has found.

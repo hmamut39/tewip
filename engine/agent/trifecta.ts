@@ -38,7 +38,62 @@ const CAPABILITIES: Array<{ capability: Capability; words: RegExp }> = [
   },
   {
     capability: 'can-send-out',
-    words: /\b(?:send|email|mail|smtp|post|publish|webhook|slack|discord|teams|sms|twilio|tweet|upload|push|notify|share|export|forward|broadcast|comment|reply)\w*/i,
+    // Actions only. `email`, `mail`, `slack`, `discord`, `teams`, `sms` and `twilio` used to sit
+    // in this list beside `send` and `publish`, as though naming a channel were the same as
+    // sending on it - and MetaGPT is where that came due. `email_login_imap` logs in to a mailbox
+    // with `imap_tools` and returns a `MailBox` object; it sends nothing. On the word `email` alone
+    // it was the **entire** `can-send-out` leg of a **blocking** verdict on a 71.5k-star
+    // framework, and the trifecta is one of the two rows that fails a build.
+    //
+    // This is the Phase 257 defect in a different leg, a few lines from the comment Phase 257
+    // left: that one was a verb belonging to a person, this one a noun read as a verb.
+    //
+    // Measured before it was changed, because a rule that drops a real sender would be worse: of
+    // the **4** tools the corpus calls `can-send-out`, **3 carry a sending verb** - the MCP
+    // servers' `trigger-list-changed`, `trigger-log-messages` and `trigger-resource-update`, each
+    // described as "Sends ..." - and exactly one does not. So this costs no recall anywhere in the
+    // corpus and removes the one false leg. What it gives up is a tool named for a channel with no
+    // verb anywhere near it, `slack_message` or `email_report`: the corpus has none, and reading a
+    // bare channel name as proof of direction is what produced the wrong answer above.
+    //
+    // `smtp` stays because it is the protocol for sending. `imap` is not here for the same reason
+    // read the other way: it is the protocol for reading a mailbox.
+    //
+    // A channel **inflected as a verb** is back, and the existing suite is what insisted: Phase 257
+    // pinned `build_report`, "Builds a report the user can download. It then emails the report to
+    // the team." That is a real sender and `emails` is the verb doing it. Dropping the channels
+    // outright missed it, which is the recall half this rule has to keep.
+    //
+    // Only inflections, never the bare noun: `email` is the thing, `emailed`/`emailing` is the act.
+    //
+    // `emails` and `mails` are both, and that ambiguity is not hypothetical: `list_emails`,
+    // `get_emails` and `search_emails` are commoner tool names than anything this rule fixes, so
+    // reading them as senders would trade one false leg for a worse family of them. A first attempt
+    // excluded a determiner in front - "Lists **the** emails" - and the test written for it passed
+    // only because the fixture was named `list_inbox`. `list_emails` went straight through. A
+    // fixture that cannot fail proves nothing, so the rule is the **syntax of sending** instead:
+    // `emails` or `mails` with an object and then a destination, `to`, before the sentence ends.
+    //
+    //   "It then emails the report to the team."  -> emails ... to  -> sends
+    //   "Lists the emails in the inbox."          -> no destination -> does not
+    //   `search_emails`, "Search for a message."  -> no destination -> does not
+    //
+    // The population of that clause is published rather than guessed, and it is **zero**: across
+    // **294 described tools in 20 repositories** and this project, `emails` and `mails` occur in
+    // **no tool at all**, in either syntax. So the clause moves no corpus number in either
+    // direction and is held entirely by the suite, which is where a claim with no population
+    // belongs. It is kept rather than dropped because 20 repositories are not the world and
+    // "emails the report to the team" is a sender in anybody's reading; the zero is the reason it
+    // is written as narrowly as this instead of as a channel name.
+    //
+    // What it still misses is the dative - "emails every subscriber a digest", a recipient with no
+    // `to`. That is a real English sentence and it is not in the corpus either, so it is named here
+    // rather than built for.
+    //
+    // The inflections cost nothing too: they newly call **zero** corpus tools senders, and the only
+    // tool any version of this rule disagrees about is `email_login_imap`.
+    words:
+      /\b(?:send|smtp|post|publish|webhook|tweet|upload|push|notify|share|export|forward|broadcast|comment|reply|deliver|dispatch|transmit)\w*|\b(?:emailed|emailing|mailed|mailing|messaged|messaging|slacked|texted|texting)\b|\b(?:emails|mails)\b[^.!?]{0,40}\bto\b/i,
   },
 ];
 

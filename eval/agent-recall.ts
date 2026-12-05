@@ -161,6 +161,16 @@ const CASES: Case[] = [
     tool: 'delete_file',
     body: ['import { tool } from "@anthropic-ai/claude-agent-sdk";', '', 'const del = tool(', '  "delete_file",', '  "Deletes a file for good.",', '  { path: z.string() },', '  async (args) => args,', ');'].join(NL),
   },
+  // MetaGPT, added in Phase 262 with the shape itself. The case is the **class** form on purpose:
+  // every other Python shape in this list decorates a `def`, and MetaGPT puts `@register_tool`
+  // above a class as often as a function - 47 tools across its repository, and `Terminal` and
+  // `Bash` among them. The name the registry keys by is the declaration's own, not an argument.
+  {
+    framework: 'MetaGPT, @register_tool above a class',
+    file: 'src/metagpt_tool.py',
+    tool: 'Terminal',
+    body: ['from metagpt.tools.tool_registry import register_tool', '', '@register_tool()', 'class Terminal:', '    """Run commands in a terminal and keep the session."""', '', '    async def run(self, cmd: str) -> str:', '        return cmd'].join(NL),
+  },
 ];
 
 /** Shapes that mention a tool and declare none. All four were found on real repositories. */

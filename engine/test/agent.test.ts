@@ -2007,3 +2007,136 @@ describe('every guard kind reaches a reader', () => {
     assert.match(page, /\*\*spend-cap\*\* — found at a\.py:3/);
   });
 });
+
+// Phase 262: MetaGPT's 47 tools, and the false trifecta the first of them produced.
+//
+// Phase 261 pinned MetaGPT and recorded the worst answer this command has: **0 tools in 528
+// files**, on a framework that declares 47 of them with its own `@register_tool`. Reading them was
+// the easy half. The first thing the command did with them was report, in bold, that a 71.5k-star
+// project has all three legs of the lethal trifecta - which fails a build - and the whole
+// `can-send-out` leg was one tool that logs in to a mailbox.
+describe('MetaGPT’s own tool decorator', () => {
+  it('reads the name the registry keys the tool by, above a class or a def', () => {
+    const src = [
+      '@register_tool(include_functions=["run"])',
+      'class WriteDesign(Action):',
+      '    """Write a design document."""',
+      '',
+      '@register_tool(tags=["email login"])',
+      'def email_login_imap(email_address, email_password):',
+      '    """Log in to your email to verify and return the account object."""',
+    ].join(NL);
+    const names = toolsIn('a.py', src, blank(src, true)).map((t) => t.name);
+    // `tool_name=cls.__name__` in metagpt/tools/tool_registry.py, so the declaration's own name.
+    assert.deepEqual(names.sort(), ['WriteDesign', 'email_login_imap']);
+  });
+
+  // The window, which is why this is 47 and not 45. Two of MetaGPT's forty-seven carry an
+  // `include_functions` list of eleven and nine names, running past any short window.
+  it('reads one whose decorator arguments run over many lines', () => {
+    const long = [
+      '@register_tool(',
+      '    tags=["web", "browse"],',
+      '    include_functions=[',
+      ...['click', 'close_tab', 'go_back', 'go_forward', 'goto', 'hover', 'press', 'scroll', 'tab_focus', 'type', 'open_new_tab'].map((f) => `        "${f}",`),
+      '    ],',
+      ')',
+      'class Browser:',
+      '    """A browser that can click, type and navigate."""',
+    ].join(NL);
+    assert.deepEqual(toolsIn('b.py', long, blank(long, true)).map((t) => t.name), ['Browser']);
+  });
+
+  // Two of MetaGPT's are commented out, and a grep counts them. The reader must not.
+  it('does not read a decorator somebody commented out', () => {
+    const off = ['# @register_tool(tags=TAGS)', 'class TreeBasedSelection(MLProcess):', '    """Select features with a tree."""'].join(NL);
+    assert.deepEqual(toolsIn('c.py', off, blank(off, true)), []);
+  });
+});
+
+// The leg that failed a build on one word, and the measurement that fixed it.
+describe('a channel is not a verb', () => {
+  const LOGIN = 'Use imap_tools package to log in to your email (the email that supports IMAP protocol) to verify and return the account object.';
+
+  it('does not call logging in to a mailbox a way of sending data out', () => {
+    const caps = capabilitiesOf('email_login_imap', LOGIN);
+    assert.ok(!caps.includes('can-send-out'), 'it logs in; it sends nothing');
+    // The other leg it does give is kept, because a mailbox handle is private data.
+    assert.ok(caps.includes('private-data'), 'a mailbox object is data that is not meant to leave');
+  });
+
+  // The direction that makes the assertion above mean something: the same channel with a verb
+  // beside it is still a sender. All three real senders in the corpus read like this.
+  it('still calls a tool that says it sends one', () => {
+    for (const [name, description] of [
+      ['trigger-list-changed', 'Sends a notifications/<list>/list_changed for the tool, prompt or resource list.'],
+      ['send_email', 'Send an email to the address given.'],
+      ['notify_slack', 'Notify a Slack channel that the run finished.'],
+      ['smtp_relay', 'Relay the message over SMTP.'],
+      // A channel inflected as a verb, which is the case the Phase 257 suite insisted on: dropping
+      // the channels outright missed a real sender whose only sending word was `emails`.
+      ['build_report', 'Builds a report the user can download. It then emails the report to the team.'],
+      ['archive', 'The run is finished and the summary is mailed to whoever asked for it.'],
+    ] as Array<[string, string]>) {
+      assert.ok(capabilitiesOf(name, description).includes('can-send-out'), `${name} must still be read as able to send out`);
+    }
+  });
+
+  // The bare noun stays out, which is the whole fix. Asserted beside the inflections so the line
+  // between them is a test rather than a comment.
+  //
+  // The first version of this test named its fixture `list_inbox` and passed. `list_emails` - a
+  // commoner name by far - went straight through, because the rule being tested excluded only a
+  // determiner before the word and a snake_case name has none. The fixture was chosen so as not to
+  // fail. The names below are the ones a reader would actually meet.
+  it('reads the inflection and not the bare channel name', () => {
+    for (const [name, description] of [
+      ['list_emails', 'Lists the emails in the inbox.'],
+      ['get_emails', 'Returns the emails for a thread.'],
+      ['search_emails', 'Search for a message.'],
+      ['count_mails', 'Counts the mails waiting.'],
+      ['list_inbox', 'Lists the emails in the inbox.'],
+      ['email_settings', 'Returns the email configuration for the account.'],
+      ['open_mailbox', 'Open the mailbox over IMAP and return a handle.'],
+    ] as Array<[string, string]>) {
+      assert.ok(!capabilitiesOf(name, description).includes('can-send-out'), `${name} names a channel and does not send on it`);
+    }
+  });
+
+  // `sends` is in IRREVERSIBLE, so the same words decide the reach, and the first fix was applied
+  // to one classifier and not the other for a while. Both are pinned here, in both directions.
+  it('decides the reach by the same syntax, not by the channel', () => {
+    assert.equal(reachOf('list_emails', 'Lists the emails in the inbox.').reach, 'reads');
+    assert.equal(reachOf('search_emails', 'Search for a message.').reach, 'reads');
+    assert.notEqual(reachOf('email_login_imap', LOGIN).reach, 'sends');
+    assert.equal(reachOf('notify_owner', 'Mails the summary to the owner.').reach, 'sends');
+    assert.equal(reachOf('send_update', 'Sends an update.').reach, 'sends');
+  });
+
+  // The trifecta is one of the two rows that fails a build, so the fix has to reach the verdict and
+  // not only the prose. Both directions, on the same project plus one tool - and built by reading
+  // source rather than by hand, so the whole path from declaration to leg is what is tested.
+  it('breaks a trifecta that rested on the channel, and completes one that does not', () => {
+    const twoLegs = [
+      '@register_tool(tags=["web"])',
+      'class Browser:',
+      '    """Browse a web page and scrape it."""',
+      '',
+      '@register_tool(tags=["email login"])',
+      'def email_login_imap(email_address, email_password):',
+      `    """${LOGIN}"""`,
+    ].join(NL);
+    const reads = toolsIn('a.py', twoLegs, blank(twoLegs, true));
+    assert.equal(reads.length, 2, 'both tools must be read, or this proves nothing');
+    const before = trifectaIn(reads);
+    assert.equal(before.complete, false, 'two legs, and the third was a noun');
+    assert.deepEqual(before.legs['can-send-out'], [], 'nothing here can send');
+
+    const andASender = [twoLegs, '', '@register_tool()', 'def post_report(body):', '    """Publish the report to the public site."""'].join(NL);
+    const all = toolsIn('a.py', andASender, blank(andASender, true));
+    assert.equal(all.length, 3);
+    const after = trifectaIn(all);
+    assert.equal(after.complete, true, 'one real sender completes it');
+    assert.deepEqual(after.legs['can-send-out'].map((t) => t.name), ['post_report']);
+  });
+});

@@ -11,11 +11,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { accuracyFor, attestAgent, refusalsIn, renderAgentAttestation } from '../agent/agent-attest.ts';
+import { identityFor } from '../agent/audit-identity.ts';
 import { judgeAgent } from '../agent/agent-verdict.ts';
 import { driftSince, renderDrift } from '../agent/agent-drift.ts';
 import { scanAgent } from '../agent/scan.ts';
@@ -345,5 +346,51 @@ describe('which project an audit is of', () => {
     assert.equal(idOf(root), 'https://github.com/someone/mono', 'the repository root is the repository');
     assert.equal(idOf(join(root, 'packages', 'bot')), 'https://github.com/someone/mono#packages/bot');
     assert.notEqual(idOf(join(root, 'packages', 'bot')), idOf(join(root, 'packages', 'web')), 'two agents in one repository are two projects');
+  });
+});
+
+// Phase 254: the identity differed depending on which path you reached the project by.
+//
+// `git rev-parse --show-toplevel` answers with the **real** path; `resolve` does not follow
+// symlinks. On macOS every temporary directory is one - `/var/folders/…` is really
+// `/private/var/folders/…` - so subtracting one from the other produced a path that climbed out of
+// the repository, and two audits of one project through two paths got different identities.
+// Windows temporary directories are not symlinks, which is why only CI saw it.
+describe('a project reached by two paths is one project', () => {
+  it('gives the same identity through a symlink as through the real path', (t) => {
+    const real = mkdtempSync(join(tmpdir(), 'tewip-real-'));
+    mkdirSync(join(real, 'pkg'));
+    writeFileSync(join(real, 'pkg', 'a.ts'), `server.registerTool("x", { description: "Reads a thing." });`, 'utf8');
+    execFileSync('git', ['init', '--quiet'], { cwd: real });
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/someone/mono.git'], { cwd: real });
+
+    const link = join(tmpdir(), `tewip-link-${Date.now()}`);
+    try {
+      // 'junction' so this needs no elevation on Windows; on every other platform it is a symlink.
+      symlinkSync(real, link, 'junction');
+    } catch {
+      // Said out loud rather than passing quietly: a skip that looks like a pass is the defect
+      // this whole file is about.
+      t.skip('this machine does not allow creating a symlink, so the case cannot be built here');
+      return;
+    }
+    const idOf = (dir: string) => {
+      const scan = scanAgent(dir);
+      return attestAgent(scan, judgeAgent(scan), dir).repository;
+    };
+    const direct = idOf(join(real, 'pkg'));
+    assert.equal(direct, 'https://github.com/someone/mono#pkg', 'the real path is the baseline this is compared against');
+    assert.equal(idOf(join(link, 'pkg')), direct, 'reaching one project by two paths must not make it two projects');
+  });
+
+  // Driven directly, because once both paths are real this cannot be produced from a real
+  // directory - and a test that could only assert "this never happens" would pass whether the
+  // guard existed or not. That is exactly what the first version of it did.
+  it('publishes no identity rather than one that climbs out of its own repository', () => {
+    const O = 'https://github.com/someone/mono';
+    assert.equal(identityFor(O, '/repo', '/repo'), O, 'the repository root is the repository');
+    assert.equal(identityFor(O, '/repo', join('/repo', 'packages', 'bot')), `${O}#packages/bot`);
+    // The shape the symlink defect produced: `…#../link-1796487806945/pkg`.
+    assert.equal(identityFor(O, '/repo', '/elsewhere/pkg'), '', 'a path that escapes its repository is not an identity');
   });
 });

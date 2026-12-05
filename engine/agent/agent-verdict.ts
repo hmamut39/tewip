@@ -23,7 +23,8 @@
 // in the policy, because there were two policies. There is one now, and it is this file.
 import type { Standing } from '../verdict/evidence.ts';
 import type { AgentScan } from './scan.ts';
-import { IRREVERSIBLE, trifectaIn } from './tools.ts';
+import { IRREVERSIBLE } from './tools.ts';
+import { trifectaIn } from './trifecta.ts';
 
 /**
  * The four answers, and none of them is "safe".

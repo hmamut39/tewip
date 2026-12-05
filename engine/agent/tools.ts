@@ -15,6 +15,7 @@
 // is a fact about this source, not a verdict about the running system, and the report says which
 // it is.
 import { blank, type Blanked } from './source-text.ts';
+import { capabilitiesOf, type Capability } from './trifecta.ts';
 import { reachFor, type UnderClaim } from './declared-reach.ts';
 import { enumValueFor, literalFor, objectFor } from './call-shape.ts';
 import { JS_SHAPES, PYTHON_SHAPES } from './tool-shapes.ts';
@@ -104,58 +105,6 @@ const REACH: Array<{ reach: Reach; words: RegExp }> = [
 /** Everything that cannot be taken back once the model has called it. */
 export const IRREVERSIBLE: ReadonlyArray<Reach> = ['destructive', 'deletes', 'pays', 'sends', 'runs-code'];
 
-/**
- * The three capabilities that are survivable alone and catastrophic together.
- *
- * Untrusted input and private data and a way to send data out, in one loop: text the agent did not
- * write tells it to read the secrets and post them somewhere, and every step of that is a tool the
- * agent was legitimately given. No prompt is clever enough to be relied on as the only thing
- * standing in the way, because the attacker gets to write the other half of the prompt.
- *
- * This is the one property in agent safety that is genuinely decidable by reading the tool list,
- * and it is why this file classifies capability separately from reach. A tool can be harmless by
- * itself - `fetch_url` reverses nothing, `read_file` deletes nothing - and still be one leg of
- * this. Counting only irreversibility would call all three of them safe.
- */
-export type Capability = 'untrusted-input' | 'private-data' | 'can-send-out';
-
-export const CAPABILITY_MEANS: Record<Capability, string> = {
-  'untrusted-input': 'pulls in text somebody outside your company can write',
-  'private-data': 'reads data that is not meant to leave',
-  'can-send-out': 'can put data somewhere outside',
-};
-
-const CAPABILITIES: Array<{ capability: Capability; words: RegExp }> = [
-  {
-    capability: 'untrusted-input',
-    words: /\b(?:fetch|browse|scrape|crawl|web|url|http|search|google|bing|read_email|readmail|inbox|gmail|ticket|issue|comment|review|pdf|document|attachment|rss|feed|webhook_in|transcri)\w*/i,
-  },
-  {
-    capability: 'private-data',
-    words: /\b(?:sql|query|database|db|select|table|record|customer|user|account|employee|salary|patient|secret|credential|token|key|env|vault|file|read_file|readfile|fs|s3|bucket|storage|internal|crm|ledger)\w*/i,
-  },
-  {
-    capability: 'can-send-out',
-    words: /\b(?:send|email|mail|smtp|post|publish|webhook|slack|discord|teams|sms|twilio|tweet|upload|push|notify|share|export|forward|broadcast|comment|reply)\w*/i,
-  },
-];
-
-export function capabilitiesOf(name: string, description: string): Capability[] {
-  const text = `${name.replace(/[_-]/g, ' ')} ${description}`;
-  return CAPABILITIES.filter(({ words }) => words.test(text)).map(({ capability }) => capability);
-}
-
-export interface Trifecta {
-  complete: boolean;
-  /** The tools giving each leg, so the claim can be checked rather than believed. */
-  legs: Record<Capability, AgentTool[]>;
-}
-
-export function trifectaIn(tools: AgentTool[]): Trifecta {
-  const legs: Record<Capability, AgentTool[]> = { 'untrusted-input': [], 'private-data': [], 'can-send-out': [] };
-  for (const tool of tools) for (const c of tool.capabilities) legs[c].push(tool);
-  return { complete: Object.values(legs).every((l) => l.length > 0), legs };
-}
 
 export function reachOf(name: string, description: string): { reach: Reach; why: string } {
   // The name first. A description is marketing for the model and often says "safely" about a tool

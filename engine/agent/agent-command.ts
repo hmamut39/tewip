@@ -2,7 +2,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { CAPABILITY_MEANS, IRREVERSIBLE, REACH_READS, trifectaIn, type AgentTool, type Capability, type Reach } from './tools.ts';
+import { IRREVERSIBLE, REACH_READS, type AgentTool, type Reach } from './tools.ts';
+import { CAPABILITY_MEANS, trifectaIn, type Capability } from './trifecta.ts';
 import { FRAMEWORKS_NOT_READ, FRAMEWORKS_READ } from './frameworks.ts';
 import { type PromptFlow } from './prompt-flow.ts';
 import { flowSections } from './agent-flows-report.ts';

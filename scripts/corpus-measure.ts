@@ -218,8 +218,8 @@ export function measure(command: Command, root: string, diff?: string): Expectat
       //
       // Pinned because this is now the sentence somebody signs, and because all four answers occur
       // in this corpus on real code - which is the only reason the policy can be trusted at all.
-      // Four block (crewai on the trifecta, mcp-servers on both rows, browser-use, nocodb), two do
-      // not (langchain, n8n), two cannot be said (`immich` reads 772 files and finds no tool,
+      // Three block (mcp-servers on both rows, browser-use, nocodb), three do
+      // not (crewai, langchain, n8n), two cannot be said (`immich` reads 772 files and finds no tool,
       // `gin` is Go so not one file is in a language this reads) and one has no agent in it at all
       // (`saleor`, 2,627 files read).
       blockers: decision.blockers.length,

@@ -1588,8 +1588,8 @@ prints about the bundle rather than a footnote, because a bundle that lists what
 is a stronger claim about what it did.
 
 All four answers occur on real code in the corpus, which is the only reason the policy is worth
-anything: four repositories block (CrewAI on the complete trifecta, the official MCP servers on both
-rows, browser-use, nocodb), two do not (LangChain, n8n), immich reads 772 files and finds no tool
+anything: three repositories block (the official MCP servers on both
+rows, browser-use, nocodb), three do not (CrewAI, LangChain, n8n), immich reads 772 files and finds no tool
 declaration, and saleor reads 2,627 and finds no agent at all. `gin` is Go, so not one file in it is
 in a language this reads - and it says that, rather than calling the silence a clean bill.
 

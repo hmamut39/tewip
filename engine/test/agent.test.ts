@@ -15,7 +15,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { reachOf, toolsIn, trifectaIn, type AgentTool } from '../agent/tools.ts';
+import { reachOf, toolsIn, type AgentTool } from '../agent/tools.ts';
+import { capabilitiesOf, trifectaIn } from '../agent/trifecta.ts';
 import { guardsIn } from '../agent/guards.ts';
 import { memoryFlows } from '../agent/memory-flow.ts';
 import { agentDoors } from '../agent/agent-door.ts';
@@ -1570,5 +1571,40 @@ describe('the verdict decides the exit code, and reading nothing is an answer', 
     } finally {
       process.exitCode = before;
     }
+  });
+});
+
+// Phase 257: a verb in a description that belongs to a person, not to the tool.
+//
+// CrewAI was given a **blocking** verdict on the complete lethal trifecta, and the entire
+// `can-send-out` leg of it was one tool out of 125: `save_artifact`, described as "Save a file the
+// user can view, download and share". The sharing is what somebody does with the file afterwards.
+// Checked both ways first - of CrewAI's 125 tools not one is named like a sender, and that is the
+// only description in the repository that mentions sending at all.
+//
+// `reachOf` has read only the opening clause since Phase 139, with a comment about "a verb in prose
+// about something else". `capabilitiesOf`, two lines above it, read the whole string.
+describe('what a tool can do, and what its reader can do', () => {
+  it('does not take a verb that was handed to a person', () => {
+    const caps = capabilitiesOf('save_artifact', 'Save a file the user can view, download and share, such as an HTML report.');
+    assert.ok(!caps.includes('can-send-out'), `sharing is the reader's, not the tool's: ${caps.join(', ')}`);
+    assert.ok(caps.includes('private-data'), 'it does write a file, and that much is still true');
+  });
+
+  it('still reads a tool that really does send', () => {
+    assert.ok(capabilitiesOf('notify_customer', 'Sends an email to a customer.').includes('can-send-out'));
+    assert.ok(capabilitiesOf('send_report', '').includes('can-send-out'), 'the name alone is enough');
+  });
+
+  // Only the handing-over clause is dropped, not everything after it. A description that returns to
+  // the tool still counts, or the rule would quietly hide real senders.
+  it('keeps a later sentence that is about the tool again', () => {
+    const caps = capabilitiesOf('build_report', 'Builds a report the user can download. It then emails the report to the team.');
+    assert.ok(caps.includes('can-send-out'), `the second sentence is about the tool: ${caps.join(', ')}`);
+  });
+
+  it('still reads the description, not only the name', () => {
+    const caps = capabilitiesOf('run_step', 'Reads the customer database.');
+    assert.ok(caps.includes('private-data'), 'a neutral name with a telling description still counts');
   });
 });

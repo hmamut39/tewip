@@ -13,6 +13,7 @@ import { GUARD_MEANS, GUARD_PREVENTS, type Guard, type GuardKind } from './guard
 import { changedSince, inventoryOf, renderInventory, type Inventory } from './inventory.ts';
 import { sharedNameSection } from './same-name.ts';
 import { delegationSection } from './delegation.ts';
+import { gateCoverSection } from './gate-covers.ts';
 import { nothingFoundReport } from './no-tools-report.ts';
 import { judgeAgent, verdictSection } from './agent-verdict.ts';
 
@@ -116,7 +117,7 @@ export function renderAgent(scan: AgentScan, root: string): string {
   // the tool table above is a statement about the whole repository rather than about any one of
   // them. Printed next to it rather than at the end, because a reader who stops after the tools
   // has stopped before the agents.
-  lines.push(...delegationSection(scan.delegation));
+  lines.push(...delegationSection(scan.delegation), ...gateCoverSection(scan.delegation));
 
   if (risky.length > 0) {
     lines.push('## The ones that cannot be taken back', '');

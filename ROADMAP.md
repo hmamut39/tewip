@@ -4631,7 +4631,7 @@ What it cannot check is whether an explanation is *good* - only that one is give
 ## Where this log stops
 
 **The phase log above ends at Phase 83 (2026-10-21). It has not been kept since, and the work did
-not stop.** As of 2026-11-29 the project is at Phase 259: a hundred and sixty phases are recorded
+not stop.** As of 2026-12-05 the project is at Phase 260: a hundred and seventy-seven phases are recorded
 in the git history and nowhere else.
 
 That “as of” line is now held to the git history by engine/test/roadmap.test.ts, because it had

@@ -22,7 +22,7 @@
 // control that does nothing. That is ASI09 in Tewip's own gate: the fix landed in the prose and not
 // in the policy, because there were two policies. There is one now, and it is this file.
 import type { Standing } from '../verdict/evidence.ts';
-import { humanInTheGraph } from './delegation.ts';
+import { gateHolds, gatesThatCover } from './gate-covers.ts';
 import type { AgentScan } from './scan.ts';
 import { IRREVERSIBLE } from './tools.ts';
 import { trifectaIn } from './trifecta.ts';
@@ -129,7 +129,12 @@ export const canRefuse = (scan: AgentScan): boolean => {
   // of a `confirm()`, asked of the graph instead of the source: the node is the source of a
   // conditional edge, so what the person says decides where the work goes next. A person wired in
   // with a plain edge out is not counted, because the work continues the same way regardless.
-  const personRoutes = humanInTheGraph(scan.delegation).some((p) => p.canRefuse);
+  //
+  // Phase 260 made that test the *first* half of two. Routing is not enough: a graph with an
+  // approval node and a second edge around it has a control in the diagram and none in the system.
+  // `gateHolds` asks both - the person routes, **and** every path from the entry to the end runs
+  // through them - which is the claim this row is signed on.
+  const personRoutes = gateHolds(scan.delegation);
   const asks = scan.guards.some((g) => g.kind === 'asks-a-person') || scan.config.hasEnforcedHook || personRoutes;
   // A working gate stands whatever else is broken: one that can refuse is enough, which is why an
   // enforced hook and a routing person both survive a toothless `confirm()` elsewhere.
@@ -142,6 +147,7 @@ export function judgeAgent(scan: AgentScan): AgentDecision {
   const risky = scan.tools.filter((t) => IRREVERSIBLE.includes(t.reach));
   const trifecta = trifectaIn(scan.tools);
   const refuses = canRefuse(scan);
+  const routedAround = gatesThatCover(scan.delegation).filter((g) => g.routes && g.covers === 'a-path-misses-it');
   const checks: AgentCheck[] = [];
 
   // 1. The question the whole command exists for.
@@ -157,10 +163,17 @@ export function judgeAgent(scan: AgentScan): AgentDecision {
     checks.push({
       question: 'Is every tool that cannot be undone behind something that can refuse?',
       standing: 'not-met',
+      // Three ways to fail this row, and they are different sentences on purpose. The third was
+      // added with the bypass check, because the second-best wording was a false statement: on a
+      // graph with a `human` node the work can route around, "nothing here stops to ask a person"
+      // is wrong in a way a reader can see from the page above it. Something does ask. It just
+      // cannot hold the line, which is a sharper finding than nobody asking at all.
       answer:
-        scan.toothless.length > 0
-          ? `${risky.length} ${list(risky.length, 'tool cannot', 'tools cannot')} be undone, and the ${list(scan.toothless.length, 'one place', `${scan.toothless.length} places`)} this project asks a person ${list(scan.toothless.length, 'carries', 'carry')} on regardless of the answer`
-          : `${risky.length} ${list(risky.length, 'tool cannot', 'tools cannot')} be undone and nothing here stops to ask a person`,
+        routedAround.length > 0
+          ? `${risky.length} ${list(risky.length, 'tool cannot', 'tools cannot')} be undone, and the ${list(routedAround.length, 'person', 'people')} wired into the graph can be routed around: the work reaches the end without \`${routedAround[0]?.node.name}\``
+          : scan.toothless.length > 0
+            ? `${risky.length} ${list(risky.length, 'tool cannot', 'tools cannot')} be undone, and the ${list(scan.toothless.length, 'one place', `${scan.toothless.length} places`)} this project asks a person ${list(scan.toothless.length, 'carries', 'carry')} on regardless of the answer`
+            : `${risky.length} ${list(risky.length, 'tool cannot', 'tools cannot')} be undone and nothing here stops to ask a person`,
       decidedBy: 'tewip agent and the ASI09 refusal check, measured at eval/refusal-recall.ts',
       blocks: true,
     });

@@ -7,6 +7,7 @@
 // agents declares almost nothing a tool reader can see.
 import { configSection } from './claude-config.ts';
 import { delegationSection } from './delegation.ts';
+import { gateCoverSection } from './gate-covers.ts';
 import { flowSections } from './agent-flows-report.ts';
 import { FRAMEWORKS_NOT_READ, FRAMEWORKS_READ } from './frameworks.ts';
 import { judgeAgent, verdictSection } from './agent-verdict.ts';
@@ -51,6 +52,7 @@ export function nothingFoundReport(scan: AgentScan): string {
       // declares almost no tools - GPT Researcher runs eight agents and declares one - so the
       // project most likely to land here is exactly the one with the most to show.
       ...delegationSection(scan.delegation),
+      ...gateCoverSection(scan.delegation),
       ...flowSections(injections, executes, borrowed, poisoned, hangs, doors),
   ].join(NL);
 }

@@ -30,6 +30,7 @@ import { sharedNameSection, sharedNames } from '../agent/same-name.ts';
 import { canRefuse, judgeAgent, verdictSection } from '../agent/agent-verdict.ts';
 import { FRAMEWORKS_NOT_READ } from '../agent/frameworks.ts';
 import { delegationIn, delegationSection, humanInTheGraph } from '../agent/delegation.ts';
+import { bypassOf, gateCoverSection, gateHolds, gatesThatCover, machinesIn } from '../agent/gate-covers.ts';
 import { NOT_MEASURED } from '../evidence/confidence.ts';
 
 const NL = String.fromCharCode(10);
@@ -1661,7 +1662,9 @@ describe('the graph of agents, and the person in it', () => {
     const [p2] = humanInTheGraph(d2);
     assert.equal(p2?.node.name, 'human', 'the person is still reported');
     assert.equal(p2?.canRefuse, false, 'but the work continues the same way whatever they say');
-    assert.match(delegationSection(d2).join(NL), /is not a gate/);
+    // The person-in-the-graph lines moved to gateCoverSection in Phase 260, where the second half
+    // of the question - can the work get past them - is answered beside the first.
+    assert.match(gateCoverSection(d2).join(NL), /is not a gate/);
   });
 
   it('does not read a graph drawn in a docstring', () => {
@@ -1712,5 +1715,227 @@ describe('a person in the graph is a gate the verdict counts', () => {
     const scan = scanAgent(root);
     assert.equal(canRefuse(scan), false, 'a person with one way out decides nothing');
     assert.equal(judgeAgent(scan).verdict, 'blocking');
+  });
+});
+
+
+// Phase 260: a gate you can walk around is not a gate.
+//
+// Phase 259 called a person a gate because their answer routed the work. That is the local half of
+// the question and an auditor asks the other half next: can the work reach the end without going
+// through them? A graph with an approval node and a second edge around it has a control in the
+// diagram and none in the system - ASI09's defect one level up.
+describe('a gate counts only where the work cannot get past it', () => {
+  // The same graph twice. The second one adds a single edge, and that edge is the whole finding.
+  const COVERED = [
+    'workflow.add_node("planner", agents["editor"].plan_research)',
+    'workflow.add_node("human", agents["human"].review_plan)',
+    'workflow.add_node("publisher", agents["publisher"].run)',
+    'workflow.set_entry_point("planner")',
+    "workflow.add_edge('planner', 'human')",
+    'workflow.add_conditional_edges(',
+    "    'human',",
+    '    route,',
+    '    {"accept": "publisher", "revise": "planner"},',
+    ')',
+    "workflow.add_edge('publisher', END)",
+  ].join(NL);
+  const ROUTED_AROUND = [COVERED, "workflow.add_edge('planner', 'publisher')"].join(NL);
+
+  it('says a gate holds when every route to the end runs through it', () => {
+    const d = delegationIn('orchestrator.py', COVERED, blank(COVERED, true));
+    const [gate] = gatesThatCover(d).filter((g) => g.node.name === 'human');
+    assert.equal(gate?.routes, true);
+    assert.equal(gate?.covers, 'every-path');
+    assert.deepEqual(gate?.bypass, [], 'there is no route that misses it');
+    assert.equal(gateHolds(d), true);
+    assert.match(gateCoverSection(d).join(NL), /Every path from this graph's entry to its/);
+  });
+
+  // The other direction, which is what makes the first assertion mean anything: one extra edge in
+  // the same graph and the same gate stops counting, with the route printed.
+  it('finds the route that misses the gate, and names it', () => {
+    const d = delegationIn('orchestrator.py', ROUTED_AROUND, blank(ROUTED_AROUND, true));
+    const [gate] = gatesThatCover(d).filter((g) => g.node.name === 'human');
+    assert.equal(gate?.routes, true, 'the person still routes the work - that half is unchanged');
+    assert.equal(gate?.covers, 'a-path-misses-it');
+    assert.deepEqual(gate?.bypass, ['planner', 'publisher'], 'the route, as evidence a reader can follow');
+    assert.equal(gateHolds(d), false);
+    const page = gateCoverSection(d).join(NL);
+    assert.match(page, /the work can reach the end without it/);
+    assert.match(page, /A gate you can walk around is not a gate/);
+    assert.match(page, /`planner` → `publisher`/);
+  });
+
+  // Where there is no route to walk, the Phase 259 answer stands and the report says the second
+  // question went unasked. Withdrawing a gate here would turn a verdict blocking on a project whose
+  // control is real - the two errors are not symmetrical, and only a route that misses the gate is
+  // evidence of anything.
+  it('does not withdraw a gate because the graph gave it no route to check', () => {
+    const noEntry = [
+      'workflow.add_node("human", agents["human"].review_plan)',
+      'workflow.add_node("writer", agents["writer"].run)',
+      'workflow.add_conditional_edges(',
+      "    'human',",
+      '    route,',
+      '    {"accept": "writer", "revise": "human"},',
+      ')',
+    ].join(NL);
+    const d = delegationIn('a.py', noEntry, blank(noEntry, true));
+    const [gate] = gatesThatCover(d);
+    assert.equal(gate?.covers, 'no-entry-declared');
+    assert.equal(gateHolds(d), true, 'it still counts, because nothing was shown to get past it');
+    assert.match(gateCoverSection(d).join(NL), /was not checked\*\*: no entry point is declared/);
+  });
+
+  it('reports a graph that only loops as having no end, rather than as a bypass', () => {
+    const loops = [
+      'workflow.add_node("human", agents["human"].review_plan)',
+      'workflow.add_node("reviser", agents["reviser"].run)',
+      'workflow.set_entry_point("human")',
+      "workflow.add_edge('reviser', 'human')",
+      'workflow.add_conditional_edges(',
+      "    'human',",
+      '    route,',
+      '    {"revise": "reviser", "again": "human"},',
+      ')',
+    ].join(NL);
+    const d = delegationIn('a.py', loops, blank(loops, true));
+    assert.equal(gatesThatCover(d)[0]?.covers, 'no-end-declared');
+    assert.equal(gateHolds(d), true);
+  });
+
+  // Found while writing this, and it is the older defect of the two: a node name is unique inside
+  // one builder, and a Delegation is the merge of every file in the project. GPT Researcher has a
+  // `researcher` in orchestrator.py and a different one in editor.py.
+  it('does not credit a gate with branches declared in another file', () => {
+    const asks = ['workflow.add_node("human", agents["human"].review_plan)', 'workflow.add_node("writer", w)', "workflow.add_edge('human', 'writer')"].join(NL);
+    const elsewhere = ['graph.add_node("human", other)', 'graph.add_conditional_edges(', "    'human',", '    route,', '    {"a": "one", "b": "two"},', ')'].join(NL);
+    const merged = {
+      nodes: [...delegationIn('a.py', asks, blank(asks, true)).nodes, ...delegationIn('b.py', elsewhere, blank(elsewhere, true)).nodes],
+      handoffs: [...delegationIn('a.py', asks, blank(asks, true)).handoffs, ...delegationIn('b.py', elsewhere, blank(elsewhere, true)).handoffs],
+    };
+    assert.equal(machinesIn(merged).length, 2, 'two files, two graphs');
+    const inA = humanInTheGraph(merged).filter((p) => p.node.file === 'a.py');
+    assert.equal(inA[0]?.canRefuse, false, "a.py's person has one way out, whatever b.py declares about a name it shares");
+    const inB = humanInTheGraph(merged).filter((p) => p.node.file === 'b.py');
+    assert.equal(inB[0]?.canRefuse, true, "and b.py's own person is unaffected");
+  });
+
+  it('walks a cyclic graph without hanging', () => {
+    const cycle = [
+      'workflow.add_node("a", one)',
+      'workflow.add_node("b", two)',
+      'workflow.add_node("human", h)',
+      'workflow.set_entry_point("a")',
+      "workflow.add_edge('a', 'b')",
+      "workflow.add_edge('b', 'a')",
+      "workflow.add_edge('b', END)",
+    ].join(NL);
+    const m = machinesIn(delegationIn('a.py', cycle, blank(cycle, true)))[0];
+    assert.ok(m);
+    assert.deepEqual(bypassOf(m, 'human').path, ['a', 'b'], 'the end is reachable without the person, through a cycle');
+  });
+
+  // The number under "never per agent", measured rather than asserted - and measured in both
+  // directions, because a handler whose body *is* in the file would make the refusal unnecessary
+  // and this has to be able to say so.
+  // The step budget, shown to matter rather than asserted to.
+  //
+  // Twenty-two diamonds funnelling into one gate: every route to the end runs through it, so the
+  // search for a route that misses it has to exhaust **four million** simple paths before it can
+  // say so. A repository is arbitrary input and this command reads somebody else's; an unbounded
+  // search here is the hang this project has a whole check about. The budget gives the conservative
+  // answer - no route found, so the gate stands - and gives it in milliseconds.
+  it('does not search forever on a graph built to make it', () => {
+    const rows = ['workflow.set_entry_point("s0")'];
+    const N = 22;
+    for (let i = 0; i < N; i += 1) {
+      rows.push(`workflow.add_node("s${i}", h)`, `workflow.add_node("a${i}", h)`, `workflow.add_node("b${i}", h)`);
+      rows.push(`workflow.add_edge('s${i}', 'a${i}')`, `workflow.add_edge('s${i}', 'b${i}')`);
+      rows.push(`workflow.add_edge('a${i}', 's${i + 1}')`, `workflow.add_edge('b${i}', 's${i + 1}')`);
+    }
+    rows.push(`workflow.add_node("s${N}", h)`, 'workflow.add_node("human", h)');
+    rows.push(`workflow.add_edge('s${N}', 'human')`);
+    rows.push('workflow.add_conditional_edges(', "    'human',", '    route,', '    {"yes": "done", "no": "s0"},', ')');
+    rows.push('workflow.add_node("done", h)', "workflow.add_edge('done', END)");
+    const dense = rows.join(NL);
+
+    const started = Date.now();
+    const d = delegationIn('a.py', dense, blank(dense, true));
+    const [gate] = gatesThatCover(d);
+    const took = Date.now() - started;
+
+    assert.equal(gate?.node.name, 'human');
+    assert.equal(gate?.covers, 'every-path', 'no route misses it, which is also the true answer here');
+    assert.equal(gateHolds(d), true);
+    assert.ok(took < 2000, `exhausted its budget instead of the graph, in ${took}ms`);
+  });
+
+  it('says whether a handler can be read where it is registered', () => {
+    const away = delegationIn('a.py', COVERED, blank(COVERED, true));
+    assert.deepEqual(away.nodes.map((n) => n.resolvable), [false, false, false], 'every handler here is a value from somewhere else');
+
+    const local = ['def run_it(state):', '    return state', 'workflow.add_node("worker", run_it)'].join(NL);
+    const d = delegationIn('b.py', local, blank(local, true));
+    assert.equal(d.nodes[0]?.resolvable, true, 'a bare name with a def in this file');
+
+    const inline = ['workflow.add_node("worker", lambda s: s)'].join(NL);
+    assert.equal(delegationIn('c.py', inline, blank(inline, true)).nodes[0]?.resolvable, true, 'a lambda body is right here');
+  });
+  // Found by sabotage: swapping the example for a handler from another repository changed nothing,
+  // because nothing tied the quote to the project being read. A borrowed example sits in the one
+  // position on the page a reader takes for evidence, so it has to come from here.
+  it('publishes the number that stops it saying which agent can act, and quotes this project for it', () => {
+    const d = delegationIn('a.py', COVERED, blank(COVERED, true));
+    const page = gateCoverSection(d).join(NL);
+    assert.match(page, /\*\*3 of 3 handlers have no body in the file that registers them/);
+    const quoted = /handlers have no body in the file that registers them\*\* - `([^`]+)` is one/.exec(page);
+    assert.ok(quoted, 'an example is given');
+    assert.ok(
+      d.nodes.some((n) => n.handler === quoted?.[1]),
+      `the example \`${quoted?.[1]}\` must be a handler this project registers, not one borrowed from another`,
+    );
+  });
+});
+
+// Phase 260, in the verdict: the bypass has to reach the exit code, or it is prose.
+describe('a gate the work can get past does not clear the verdict', () => {
+  const RISKY = ['@server.tool()', 'async def delete_everything(id: str):', '    "Deletes everything, for good."', '    return db.delete(id)', ''].join(NL);
+  const graph = (extra: string): string =>
+    [
+      'workflow.add_node("planner", p)',
+      'workflow.add_node("human", agents["human"].review_plan)',
+      'workflow.add_node("publisher", pub)',
+      'workflow.set_entry_point("planner")',
+      "workflow.add_edge('planner', 'human')",
+      'workflow.add_conditional_edges(',
+      "    'human',",
+      '    route,',
+      '    {"accept": "publisher", "revise": "planner"},',
+      ')',
+      "workflow.add_edge('publisher', END)",
+      extra,
+    ].join(NL);
+
+  it('clears the verdict where the gate stands on every route', () => {
+    const scan = scanAgent(project({ 'a.py': RISKY + graph('') }));
+    assert.ok(scan.tools.some((t) => t.name === 'delete_everything'), 'the fixture must have a tool that cannot be undone');
+    assert.equal(scan.guards.filter((g) => g.kind === 'asks-a-person').length, 0, 'and no gate the guard check can see, or this proves nothing');
+    assert.equal(canRefuse(scan), true);
+    assert.equal(judgeAgent(scan).verdict, 'nothing-blocking');
+  });
+
+  it('blocks on the same project once one edge goes around the gate', () => {
+    const scan = scanAgent(project({ 'a.py': RISKY + graph("workflow.add_edge('planner', 'publisher')") }));
+    assert.ok(scan.tools.some((t) => t.name === 'delete_everything'));
+    assert.equal(canRefuse(scan), false, 'the person still routes the work, and the work can get past them');
+    assert.equal(judgeAgent(scan).verdict, 'blocking');
+    // The sentence, not just the word. "nothing here stops to ask a person" would be false on this
+    // project - something asks, and the work goes round it - and a reader can see that from the
+    // graph printed above the verdict.
+    const decision = judgeAgent(scan);
+    assert.match(decision.headline, /the person wired into the graph can be routed around: the work reaches the end without `human`/);
+    assert.doesNotMatch(decision.headline, /nothing here stops to ask a person/);
   });
 });

@@ -33,14 +33,18 @@ and the verdict always prints what it does **not** say.
 as a flat list of tools it disappears: GPT Researcher runs eleven agents across two LangGraph state
 machines and declares **one tool in 323 files**. `tewip agent` reads the nodes somebody registered,
 the edges between them, the entry point and both branches of a conditional edge - and says plainly
-what it will not infer, which is **which tools each agent can reach**, because following a node's
-handler to the tools it uses means following a value across files.
+what it will not infer, which is **which tools each agent can reach**. That refusal carries a number
+rather than a preference: a node registers a *handler*, and across every graph in the corpus **0 of
+13 handlers have a body in the file that registers them**, so following one is following a value out
+of the file. The report prints that count for the project in front of you.
 
 One thing falls out of that and is worth more than the diagram: **a person wired into the graph is a
 gate the guard check cannot see.** GPT Researcher has a node called `human` between the planner and
 the researcher; it is not `interrupt()` and not `human_input`, so it counted for nothing. It counts
-now - but only when what the person says actually routes the work, which the graph itself shows,
-because a step that asks and cannot act on the answer is not a gate.
+now, and it has to clear two tests to count: what the person says must route the work, *and* the
+work must not be able to reach the end of the graph without them. **A gate you can walk around is
+not a gate** - so when there is a route that misses it, the report prints that route and the verdict
+stops clearing on the strength of it.
 
 **Eight of the ten risks in the OWASP Top 10 for Agentic Applications are checked and measured
 here**, and the other two are deliberately not built with a number behind the decision rather than a

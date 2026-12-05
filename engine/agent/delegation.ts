@@ -30,6 +30,21 @@ export interface AgentNode {
   name: string;
   /** What it runs, as written - `agents["research"].run_initial_research`. */
   handler: string;
+  /**
+   * Whether that handler's body can be read in this file, which decides what may ever be said
+   * about what the agent *does*.
+   *
+   * True only for a handler whose code is here: a bare name with a `def` or `function` in this
+   * file, or an inline lambda. Everything else - `agents["research"].run_initial_research`, an
+   * imported name, a wrapped callable - would need a value followed out of the file, the refusal
+   * this project makes everywhere it reads a flow.
+   *
+   * Carried on the row rather than worked out by a reader because it is the published number
+   * underneath "the tool table is the whole project and never per agent": across the corpus's
+   * graphs this is false for every node, so that refusal is the whole population and not a hard
+   * case. `local-handlers` in corpus/expected.json pins it, so the sentence cannot go stale.
+   */
+  resolvable: boolean;
   file: string;
   line: number;
 }
@@ -74,6 +89,16 @@ const BRANCH_TARGET = /["'][\w.\- ]{1,60}["']\s*:\s*["']([\w.\- ]{1,60})["']/g;
  */
 const A_PERSON = /\b(?:human|person|reviewer|approval|approver|manual)\b/i;
 
+/** An inline function, whose body is by definition right here. */
+const INLINE = /^(?:lambda\b|async\s*(?:\(|function)|\(|function\b)/;
+
+/** Whether a handler's body is readable in the file that registers it. */
+export function handlerIsHere(handler: string, code: string): boolean {
+  if (INLINE.test(handler)) return true;
+  if (!/^[A-Za-z_]\w*$/.test(handler)) return false;
+  return new RegExp(`(?:^|${LF})\\s*(?:async\\s+)?(?:def|function|const|let|var|class)\\s+${handler}\\b`).test(code);
+}
+
 export function delegationIn(file: string, text: string, blanked?: Blanked): Delegation {
   // Matched on the blanked source so a graph drawn in a docstring is documentation, not a graph.
   const source = blanked?.code ?? text;
@@ -83,7 +108,8 @@ export function delegationIn(file: string, text: string, blanked?: Blanked): Del
   for (const m of source.matchAll(NODE)) {
     const name = m[1]?.trim();
     if (!name) continue;
-    nodes.push({ name, handler: (m[2] ?? '').trim(), file, line: lineOf(source, m.index ?? 0) });
+    const handler = (m[2] ?? '').trim();
+    nodes.push({ name, handler, resolvable: handlerIsHere(handler, source), file, line: lineOf(source, m.index ?? 0) });
   }
   for (const m of source.matchAll(EDGE)) {
     const from = m[1]?.trim();
@@ -118,12 +144,21 @@ export function delegationIn(file: string, text: string, blanked?: Blanked): Del
  *
  * A human node with only a plain edge out of it is reported as a person in the graph and **not**
  * as a gate, because the work continues the same way whatever the person says.
+ *
+ * Routing is **not** the whole test, and this function is not the whole answer: a gate the work can
+ * reach the end without is still not a gate. That is `gateHolds` in gate-covers.ts, which asks this
+ * first and then asks whether the graph can get past it.
+ *
+ * Branches are matched within the gate's **own file**. A node name is unique inside one builder and
+ * a `Delegation` is the merge of every file in the project, so matching across it credited a gate
+ * with edges declared in a state machine it was never part of - GPT Researcher has a `researcher` in
+ * `orchestrator.py` and a different one in `editor.py`.
  */
 export function humanInTheGraph(d: Delegation): Array<{ node: AgentNode; canRefuse: boolean; routesTo: string[] }> {
   return d.nodes
     .filter((n) => A_PERSON.test(n.name) || A_PERSON.test(n.handler))
     .map((node) => {
-      const branches = d.handoffs.filter((h) => h.from === node.name && h.how === 'branch');
+      const branches = d.handoffs.filter((h) => h.from === node.name && h.how === 'branch' && h.file === node.file);
       return { node, canRefuse: branches.length > 1, routesTo: [...new Set(branches.map((b) => b.to))] };
     });
 }
@@ -169,19 +204,11 @@ export function delegationSection(d: Delegation): string[] {
     );
   }
 
-  const people = humanInTheGraph(d);
-  if (people.length > 0) {
-    lines.push('A person is in this graph:', '');
-    for (const p of people) {
-      lines.push(
-        p.canRefuse
-          ? `- \`${p.node.name}\` runs \`${p.node.handler}\`, and what the person says routes the work: ${p.routesTo.map((t) => `\`${t}\``).join(' or ')}. That is a gate that can refuse.`
-          : `- \`${p.node.name}\` runs \`${p.node.handler}\`, and the work continues the same way whatever the person says. **A step that asks and cannot act on the answer is not a gate.**`,
-      );
-    }
-    lines.push('');
-  }
-
+  // The person in the graph, and whether the work can get past them, is printed by
+  // `gateCoverSection` in gate-covers.ts, which both reports call straight after this one. It is
+  // there and not here because answering it needs reachability over one builder's graph, and
+  // because what this file used to say was the weaker half of the question: it called a routing
+  // person a gate without asking whether the work could reach the end without them.
   lines.push(
     'What this does **not** say: which tools each of these agents can reach. A node names a handler, and',
     'following that handler to the tools it uses means following a value across files - the one thing this',

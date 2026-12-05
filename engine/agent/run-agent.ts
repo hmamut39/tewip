@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { scanAgent } from './scan.ts';
 import { judgeAgent, type AgentDecision } from './agent-verdict.ts';
+import { attestAgent, bundleText, renderAgentAttestation } from './agent-attest.ts';
 import { changedSince, inventoryOf, renderInventory, type Inventory } from './inventory.ts';
 import { INVENTORY_AT, renderAgent, type AgentCommand } from './agent-command.ts';
 
@@ -30,6 +31,7 @@ export function runAgent(cmd: AgentCommand): { report: string; decision: AgentDe
   const scan = scanAgent(cmd.root);
   const now = inventoryOf(scan);
   const baseline = baselineAt(cmd.root);
+  const decision = judgeAgent(scan);
   let report = renderAgent(scan, cmd.root);
   if (cmd.inventory) {
     report += NL + renderInventory(now, baseline, INVENTORY_AT).join(NL);
@@ -43,6 +45,14 @@ export function runAgent(cmd: AgentCommand): { report: string; decision: AgentDe
       writeFileSync(at, `${JSON.stringify(now, null, 2)}${NL}`, 'utf8');
     }
   }
+  // Sealed before the report is written, so a run that fails to write the bundle does not leave a
+  // report claiming an audit that has no artifact behind it.
+  if (cmd.attest) {
+    const bundle = attestAgent(scan, decision, cmd.root);
+    mkdirSync(dirname(cmd.attest), { recursive: true });
+    writeFileSync(cmd.attest, bundleText(bundle), 'utf8');
+    report += NL + renderAgentAttestation(bundle).join(NL);
+  }
   if (cmd.out) writeFileSync(cmd.out, report, 'utf8');
   else console.log(report);
   // One policy, read rather than re-derived. This used to ask `guards.some(kind === 'asks-a-person')`
@@ -51,7 +61,6 @@ export function runAgent(cmd: AgentCommand): { report: string; decision: AgentDe
   // agent-verdict.ts: the gate fails on a tool that cannot be undone with nothing able to refuse in
   // front of it, and on the complete trifecta - an approval step in front of one tool does not
   // close a path that runs through three.
-  const decision = judgeAgent(scan);
   if (cmd.gate && decision.verdict === 'blocking') process.exitCode = 1;
   // A capability nobody approved. Gated only when a baseline exists: the first run of `--inventory`
   // writes one, and failing a build because there was nothing to compare against yet would teach

@@ -1519,9 +1519,10 @@ directory - the kind of wrong answer that looks exactly like a right one.
 ## What is your AI agent allowed to do? (Phase 139)
 
 ```bash
-tewip agent                 # this project
-tewip agent ~/work/bot      # another one
-tewip agent --gate          # non-zero when nothing stands in the way
+tewip agent                     # this project
+tewip agent ~/work/bot          # another one
+tewip agent --gate              # non-zero when nothing stands in the way
+tewip agent --attest audit.json # the same answer, sealed, for an auditor to keep
 ```
 
 Every tool in this market evaluates an agent by **running** it - Langfuse, Phoenix, RAGAS, TruLens,
@@ -1540,6 +1541,16 @@ to refuse in front of it, and the complete trifecta - and the rest are findings 
 because a gate that fails on everything it can see is a gate people route around. Every row names
 the layer that decided it and the harness that measured that layer, and the verdict always prints
 what it does not say.
+
+**`--attest` writes the audit as an artifact rather than prose.** A markdown report is a claim
+anybody can edit, from an engine nobody can identify, about a commit nobody recorded. The bundle
+carries the verdict, the commit, the released version that produced it, the capability fingerprint,
+**every row with the published recall and precision of the layer that decided it**, and the
+refusals - what this bundle will not vouch for. It is digested always and signed when
+`TEWIP_ATTEST_KEY` holds an Ed25519 key, and checked with
+`tewip attest --verify audit.json --key public.pem`. Swap the verdict afterwards and the check
+says so. A bundle that lists what it did not look at is a stronger claim about what it did, which
+is why the refusals are the first thing the report prints about it rather than a footnote.
 
 All four answers occur on real code in the corpus, which is the only reason the policy is worth
 anything: four repositories block (CrewAI on the complete trifecta, the official MCP servers on both

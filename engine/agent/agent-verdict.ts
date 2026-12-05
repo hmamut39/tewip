@@ -254,7 +254,10 @@ export function judgeAgent(scan: AgentScan): AgentDecision {
     // word.
     notChecked: [
       '**Nothing blocking is not approval.** Two of the rows above carry the exit code and the rest are findings a person reads, so a clean verdict says those two are met and says nothing else.',
-      'Every row is a reading of the source before anything runs. The fuller list of what that cannot see is at the end of this report, and it is longer than this one.',
+      // Worded to stand alone, because this line is read in two places. It used to say "at the end
+      // of this report", which is true in the report and false in the sealed bundle - where there
+      // is no report around it and a reader is pointed at something that is not there.
+      'Every row is a reading of the source before anything runs. What that cannot see is a longer list than this one, printed in full by `tewip agent` under “What this does not check”.',
       'A tool list assembled at run time is invisible to all of it, so a clean verdict on a project whose tools come from a registry means there was nothing here to read.',
       ...(scan.config.read.length === 0 ? ['What the installed coding agent was permitted to do: no `.claude` or `.mcp` configuration was found here to read, so that row had no input.'] : []),
     ],

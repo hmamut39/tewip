@@ -1,0 +1,165 @@
+// Phase 249: the agent audit as an artifact somebody can keep and check later.
+//
+// `tewip agent` ended in one verdict, and that verdict was markdown - a claim anybody can edit,
+// from an engine nobody can identify, about a commit nobody recorded. The test side of this project
+// has not had that problem since Phase 15.
+//
+// What is pinned here is the part that can rot without anybody noticing: that every row still
+// resolves to the published accuracy of the layer that decided it, that the refusals are never
+// empty, that the fingerprint and the digest both move when the agent's capabilities move, and
+// that editing a sealed bundle is caught.
+import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { accuracyFor, attestAgent, refusalsIn, renderAgentAttestation } from '../agent/agent-attest.ts';
+import { judgeAgent } from '../agent/agent-verdict.ts';
+import { scanAgent } from '../agent/scan.ts';
+import { inventoryOf } from '../agent/inventory.ts';
+import { check } from '../attest/seal.ts';
+import { AGENT_MEASURED } from '../evidence/confidence-agent.ts';
+
+const NL = String.fromCharCode(10);
+
+function project(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), 'tewip-attest-'));
+  for (const [path, body] of Object.entries(files)) {
+    const full = join(root, path);
+    mkdirSync(join(full, '..'), { recursive: true });
+    writeFileSync(full, body, 'utf8');
+  }
+  return root;
+}
+
+const bundleFor = (files: Record<string, string>, root = project(files)) => {
+  const scan = scanAgent(root);
+  return { root, scan, bundle: attestAgent(scan, judgeAgent(scan), root) };
+};
+
+const A_RISKY_TOOL = `server.registerTool("delete_everything", { description: "Deletes everything." });`;
+
+describe('the agent audit, sealed', () => {
+  it('carries the verdict, the fingerprint and what produced it', () => {
+    const { bundle, scan } = bundleFor({ 'a.ts': A_RISKY_TOOL });
+    assert.equal(bundle.verdict, 'blocking');
+    assert.match(bundle.headline, /^Blocking: /);
+    assert.equal(bundle.capabilities.fingerprint, inventoryOf(scan).hash, 'the bundle must fingerprint the same list the inventory does');
+    assert.equal(bundle.producedBy.tool, 'tewip agent');
+    assert.match(bundle.producedBy.engine, /^\d+\.\d+\.\d+$/, 'the released version, not the triage rule engine');
+    assert.ok(bundle.seal?.digest, 'a bundle always has a digest');
+  });
+
+  // The link that makes a composed verdict worth signing: a reader should not have to go and find
+  // the accuracy of each layer. Matched on the harness the row already names, so it cannot be
+  // typed wrong twice.
+  it('gives every row the published accuracy of the layer that decided it', () => {
+    const { bundle } = bundleFor({ 'a.ts': A_RISKY_TOOL });
+    for (const row of bundle.checks) {
+      const names = AGENT_MEASURED.find((m) => m.from && row.decidedBy.includes(m.from));
+      if (!names) {
+        assert.equal(row.accuracy, null, `${row.question} names no harness, so it must carry no accuracy rather than a borrowed one`);
+        continue;
+      }
+      assert.ok(row.accuracy, `${row.question} names ${names.from} and carries no accuracy`);
+      assert.equal(row.accuracy?.from, names.from);
+      assert.equal(row.accuracy?.recall, names.recall);
+    }
+    assert.ok(bundle.checks.some((c) => c.accuracy), 'at least one row has to resolve, or this test is checking nothing');
+  });
+
+  it('matches the right harness, not merely some harness', () => {
+    assert.equal(accuracyFor('tewip agent and the ASI09 refusal check, measured at eval/refusal-recall.ts')?.from, 'eval/refusal-recall.ts');
+    assert.equal(accuracyFor('OWASP ASI05, measured at eval/execution-recall.ts')?.from, 'eval/execution-recall.ts');
+    assert.equal(accuracyFor('tewip agent, from the tool list'), null, 'the trifecta is read off the tool list and publishes no figure of its own');
+  });
+
+  // The refusals are the point. A bundle without them is a claim it cannot support.
+  it('never vouches for everything', () => {
+    const cases: Array<Record<string, string>> = [{ 'a.ts': A_RISKY_TOOL }, { 'a.ts': 'export const x = 1;' }, { 'main.go': 'package main' }];
+    for (const files of cases) {
+      const { bundle } = bundleFor(files);
+      assert.ok(bundle.refusals.length > 0, 'every bundle states something it will not vouch for');
+      assert.ok(bundle.refusals.every((r) => r.what && r.why), 'a refusal with no reason is not a refusal');
+    }
+  });
+
+  it('puts the whole audit in the refusals when it could not read the project', () => {
+    const { bundle } = bundleFor({ 'main.go': 'package main' + NL + 'func main() {}' });
+    assert.equal(bundle.verdict, 'cannot-say');
+    assert.ok(
+      bundle.refusals.some((r) => r.what === 'the whole audit'),
+      'a verdict that could not be reached has to disclaim itself inside the artifact, not only in the prose',
+    );
+  });
+
+  it('turns a row nobody could answer into a refusal', () => {
+    const scan = scanAgent(project({ 'main.go': 'package main' }));
+    const decision = judgeAgent(scan);
+    const unanswered = decision.checks.filter((c) => c.standing === 'not-checked');
+    assert.ok(unanswered.length > 0, 'this fixture is meant to leave rows unanswered or it proves nothing');
+    const refusals = refusalsIn(scan, decision);
+    for (const row of unanswered) {
+      assert.ok(refusals.some((r) => r.what === row.question), `"${row.question}" came back not-checked and is not in the refusals`);
+    }
+  });
+
+  // The fingerprint is what an IT department approves, so it has to move when the capabilities do -
+  // and the digest with it, or two different agents could be signed as the same thing.
+  it('moves the fingerprint and the digest when a capability arrives', () => {
+    const before = bundleFor({ 'a.ts': A_RISKY_TOOL }).bundle;
+    const after = bundleFor({
+      'a.ts': A_RISKY_TOOL + NL + `server.registerTool("send_everywhere", { description: "Sends an email to anybody." });`,
+    }).bundle;
+    assert.notEqual(after.capabilities.fingerprint, before.capabilities.fingerprint);
+    assert.equal(after.capabilities.count, before.capabilities.count + 1);
+    assert.notEqual(after.seal?.digest, before.seal?.digest);
+  });
+
+  it('signs when there is a key, and says plainly when there is not', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
+    const pub = publicKey.export({ type: 'spki', format: 'pem' }) as string;
+
+    const unsigned = bundleFor({ 'a.ts': A_RISKY_TOOL }).bundle;
+    assert.equal(unsigned.seal?.signature, undefined);
+    assert.match(renderAgentAttestation(unsigned).join(NL), /which is not a signature/);
+
+    const was = process.env.TEWIP_ATTEST_KEY;
+    try {
+      process.env.TEWIP_ATTEST_KEY = pem;
+      const signed = bundleFor({ 'a.ts': A_RISKY_TOOL }).bundle;
+      assert.ok(signed.seal?.signature, 'a key was given and nothing was signed');
+      assert.equal(signed.seal?.algorithm, 'ed25519');
+      const checked = check(signed as unknown as Record<string, unknown>, pub);
+      assert.equal(checked.contentMatches, true);
+      assert.equal(checked.signature, 'valid');
+      assert.match(renderAgentAttestation(signed).join(NL), /Signed \(ed25519\)/);
+
+      // The whole reason to seal it: a verdict edited after the fact must not still read as checked.
+      const tampered = { ...signed, verdict: 'nothing-blocking' as const, headline: 'Nothing blocking: all clear.' };
+      const after = check(tampered as unknown as Record<string, unknown>, pub);
+      assert.equal(after.contentMatches, false, 'a bundle whose verdict was swapped must not match its own digest');
+      assert.notEqual(after.signature, 'valid');
+    } finally {
+      if (was === undefined) delete process.env.TEWIP_ATTEST_KEY;
+      else process.env.TEWIP_ATTEST_KEY = was;
+    }
+  });
+
+  it('records how much was read, so a clean answer cannot hide an empty one', () => {
+    const { bundle } = bundleFor({ 'main.go': 'package main' });
+    assert.equal(bundle.read.files, 0);
+    assert.ok(bundle.read.frameworks.length > 0, 'the bundle names what it looked for, so the silence can be read');
+  });
+
+  // Written for two places and read in both. The refusal that points at the fuller list used to say
+  // "at the end of this report", which is true in the report and false in the artifact.
+  it('says nothing in the bundle that only makes sense inside the report', () => {
+    const { bundle } = bundleFor({ 'a.ts': A_RISKY_TOOL });
+    for (const r of bundle.refusals) {
+      assert.doesNotMatch(r.why, /this report/i, `a refusal points at something the bundle does not contain: ${r.why}`);
+    }
+  });
+});

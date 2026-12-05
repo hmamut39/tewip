@@ -23,6 +23,15 @@ export interface AgentCommand {
   gate?: boolean;
   /** Write the capability baseline to `.tewip/agent-inventory.json` and compare against it. */
   inventory?: boolean;
+  /**
+   * Write the audit as a sealed bundle to this path.
+   *
+   * The report is markdown, which is a claim anybody can edit, from an engine nobody can identify,
+   * about a commit nobody recorded. This is the same answer as an artifact: the verdict, every row
+   * with the measured accuracy of the layer that decided it, the capability fingerprint, and the
+   * refusals - checked later with `tewip attest --verify`.
+   */
+  attest?: string;
 }
 
 /**

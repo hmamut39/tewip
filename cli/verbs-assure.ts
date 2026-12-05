@@ -39,7 +39,7 @@ export async function assureVerb(verb: string, args: string[]): Promise<boolean>
     }
     case 'agent': {
       const { runAgent } = await import('../engine/agent/run-agent.ts');
-      runAgent({ root: folderArg(args, ['out']) ?? process.cwd(), out: flag(args, 'out'), gate: args.includes('--gate'), inventory: args.includes('--inventory') });
+      runAgent({ root: folderArg(args, ['out', 'attest']) ?? process.cwd(), out: flag(args, 'out'), gate: args.includes('--gate'), inventory: args.includes('--inventory'), attest: flag(args, 'attest') });
       return true;
     }
     case 'contract': {

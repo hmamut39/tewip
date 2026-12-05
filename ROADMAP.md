@@ -4631,7 +4631,7 @@ What it cannot check is whether an explanation is *good* - only that one is give
 ## Where this log stops
 
 **The phase log above ends at Phase 83 (2026-10-21). It has not been kept since, and the work did
-not stop.** As of 2026-11-29 the project is at Phase 248: a hundred and sixty phases are recorded
+not stop.** As of 2026-11-29 the project is at Phase 249: a hundred and sixty phases are recorded
 in the git history and nowhere else.
 
 That “as of” line is now held to the git history by engine/test/roadmap.test.ts, because it had
@@ -4668,12 +4668,13 @@ answers; the first is what gets it installed.
    browser-use, CrewAI and LangChain - in a corpus of eighteen. Every figure the agent checks
    publish used to rest on planted examples; the OWASP ASI02, ASI06 and ASI09 populations are real
    now, and each repository found defects in the one before it. Phases 238-244.
-2. **`tewip agent` becomes first-class: one verdict, and a report somebody can sign.** The audit
-   currently ends in a long report plus an exit code. An IT department signs a verdict, and an
-   auditor keeps an artifact. This wires the agent audit into `attest` so the answer can be sealed
-   and checked later, the way a test run already can. Next.
+2. **`tewip agent` becomes first-class: one verdict, and a report somebody can sign.** Done. The
+   audit ends in one of four answers, none of which is "safe", with two rows carrying the exit code
+   and the rest reported; and `--attest` writes the whole thing as a sealed bundle carrying the
+   commit, the capability fingerprint, each row's published accuracy and the refusals, checked by
+   the same `tewip attest --verify` a test run already uses. Phases 246 and 249.
 3. **The front page rewritten around the audit.** The README leads with test quality, and the
-   sentence nobody else can say is "it audits your agent harness, by reading it, before it runs".
+   sentence nobody else can say is "it audits your agent harness, by reading it, before it runs". Next.
 4. **A dashboard, in a separate repository, paid and self-hostable.** This is the thing people pay
    for. It is deliberately not in this repo, which is how the anti-scope-creep rule below -
    no multi-tenancy, billing or user accounts at any phase in this repo - is honoured rather than

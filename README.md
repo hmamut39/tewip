@@ -4,6 +4,46 @@
 
 Created and maintained by **Mamuti Aishan (Hasan)** ([@hmamut39](https://github.com/hmamut39)).
 
+## The question nobody else answers
+
+Every tool in the agent-evaluation market judges an agent by **running** it - Langfuse, Phoenix,
+RAGAS, TruLens, DeepEval, Promptfoo, Giskard, garak. They need a runtime, a token budget and usually
+an account, and most judge with another model, so the same agent scores differently on Tuesday. They
+answer *is this agent any good*.
+
+Nobody answers the one an IT department has to sign: **what is this agent allowed to do, and what
+stands between it and the real world?** That one is decidable by reading the source - for free,
+offline, in CI, before anything runs. No model is called and nothing leaves the machine.
+
+```bash
+tewip agent                     # every tool, how far each one reaches, and what stands in the way
+tewip agent --gate              # non-zero when something that cannot be undone has nothing to refuse
+tewip agent --attest audit.json # the same answer, sealed, for an auditor to keep
+```
+
+It ends in **one verdict**, and none of the four is "safe": `Blocking`, `Nothing blocking`,
+`Cannot say`, `No agent found`. Two rows of the table carry the exit code - a tool that cannot be
+undone with nothing able to refuse in front of it, and the complete lethal trifecta - and the rest
+are findings a person reads, because a gate that fails on everything it can see is a gate people
+route around. Every row names the layer that decided it and the harness that measured that layer,
+and the verdict always prints what it does **not** say.
+
+**Eight of the ten risks in the OWASP Top 10 for Agentic Applications are checked and measured
+here**, and the other two are deliberately not built with a number behind the decision rather than a
+shrug - [the table](#the-owasp-top-10-for-agentic-applications) is generated from the measured rows
+and held to them in both directions. It is measured on real agent code: the official MCP servers,
+browser-use, CrewAI and LangChain are pinned in [`corpus/expected.json`](corpus/expected.json) at a
+commit, with every number checked by hand, and each of those repositories found defects in the
+checks before it.
+
+`--attest` writes the audit as an artifact instead of prose, because a markdown report is a claim
+anybody can edit, from an engine nobody can identify, about a commit nobody recorded. The bundle
+carries the verdict, the commit, the capability fingerprint an IT department actually approves, every
+row with its published accuracy, and the refusals - then
+`tewip attest --verify audit.json --key public.pem` checks it.
+
+## And the half that gets it installed
+
 It finds why each failing test failed (a real bug, a flaky test, the environment, test data, or a changed selector), says whether a test could ever fail at all, breaks your code to find out whether the tests would notice, reads what a migration will do to a live database, and gives one verdict on whether a change is done. Every answer carries its evidence and names what decided it: a deterministic rule, the AI model, or a person's correction.
 
 What makes it worth installing is what it refuses to say. It answers *"cannot say"* rather than guessing, it will not narrow a test run it cannot prove safe to narrow, and every report ends with what it did **not** check. Every number below says where it came from, and the two columns come from different places. **Precision** is measured on strangers' real code — the projects pinned in [`corpus/expected.json`](corpus/expected.json), with every accusation checked by hand — except for eight rows that count planted decoys instead. The table's wording does not reliably tell you which is which, so [`engine/evidence/confidence.ts`](engine/evidence/confidence.ts) names the pinned repositories for every row that has them, and a row with none is a row counting decoys. **Recall** is measured on planted controls: each one twice, in the shape a published standard warns against and in the shape it recommends. It has to be, because recall needs the complete list of what is actually in the file, and nobody can know that for a stranger's repository — a check that found nothing there would be indistinguishable from a file with nothing in it. `vouch` is the exception: its recall comes from mutating real source and watching which real tests stop catching the mutation.
@@ -1525,32 +1565,16 @@ tewip agent --gate              # non-zero when nothing stands in the way
 tewip agent --attest audit.json # the same answer, sealed, for an auditor to keep
 ```
 
-Every tool in this market evaluates an agent by **running** it - Langfuse, Phoenix, RAGAS, TruLens,
-DeepEval, Promptfoo, Giskard, garak. They need a runtime, a token budget and usually an account, and
-most judge with another model, so the same agent scores differently on Tuesday. They answer *is this
-agent any good*.
+Why this is the thing Tewip leads with, the four verdicts and the sealed bundle are at
+[the top of this file](#the-question-nobody-else-answers). This section is what the audit actually
+reads, and what it refuses to tell you.
 
-Nobody answers the question an IT department has to sign off on: **what is this agent allowed to do,
-and what stands between it and the real world?** That one is decidable by reading, for free,
-offline, in CI, before anything runs.
-
-**It ends in one verdict**, because a department signs one answer rather than a dozen, and there are
-four of them: `Blocking`, `Nothing blocking`, `Cannot say` and `No agent found`. None of them is
-"safe". Two rows of the table carry the exit code - a tool that cannot be undone with nothing able
-to refuse in front of it, and the complete trifecta - and the rest are findings a person reads,
-because a gate that fails on everything it can see is a gate people route around. Every row names
-the layer that decided it and the harness that measured that layer, and the verdict always prints
-what it does not say.
-
-**`--attest` writes the audit as an artifact rather than prose.** A markdown report is a claim
-anybody can edit, from an engine nobody can identify, about a commit nobody recorded. The bundle
-carries the verdict, the commit, the released version that produced it, the capability fingerprint,
-**every row with the published recall and precision of the layer that decided it**, and the
-refusals - what this bundle will not vouch for. It is digested always and signed when
-`TEWIP_ATTEST_KEY` holds an Ed25519 key, and checked with
-`tewip attest --verify audit.json --key public.pem`. Swap the verdict afterwards and the check
-says so. A bundle that lists what it did not look at is a stronger claim about what it did, which
-is why the refusals are the first thing the report prints about it rather than a footnote.
+Two details about `--attest` that the lead leaves out. The bundle is **digested always and signed
+only when `TEWIP_ATTEST_KEY` holds an Ed25519 key**, and the report says which of the two it got -
+a digest shows the file is undamaged, not that nobody edited it, and printing "signed" over a bare
+hash is the thing this project exists not to do. And the refusals are the first thing the report
+prints about the bundle rather than a footnote, because a bundle that lists what it did not look at
+is a stronger claim about what it did.
 
 All four answers occur on real code in the corpus, which is the only reason the policy is worth
 anything: four repositories block (CrewAI on the complete trifecta, the official MCP servers on both

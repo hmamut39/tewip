@@ -4631,7 +4631,7 @@ What it cannot check is whether an explanation is *good* - only that one is give
 ## Where this log stops
 
 **The phase log above ends at Phase 83 (2026-10-21). It has not been kept since, and the work did
-not stop.** As of 2026-11-29 the project is at Phase 249: a hundred and sixty phases are recorded
+not stop.** As of 2026-11-29 the project is at Phase 250: a hundred and sixty phases are recorded
 in the git history and nowhere else.
 
 That “as of” line is now held to the git history by engine/test/roadmap.test.ts, because it had
@@ -4673,12 +4673,14 @@ answers; the first is what gets it installed.
    and the rest reported; and `--attest` writes the whole thing as a sealed bundle carrying the
    commit, the capability fingerprint, each row's published accuracy and the refusals, checked by
    the same `tewip attest --verify` a test run already uses. Phases 246 and 249.
-3. **The front page rewritten around the audit.** The README leads with test quality, and the
-   sentence nobody else can say is "it audits your agent harness, by reading it, before it runs". Next.
+3. **The front page rewritten around the audit.** Done. The README opens on the question nobody
+   else answers - what is this agent allowed to do, and what stands between it and the real world -
+   with the four verdicts, the OWASP coverage and the sealed bundle, and the test-quality half
+   follows as what gets it installed. Phase 250.
 4. **A dashboard, in a separate repository, paid and self-hostable.** This is the thing people pay
    for. It is deliberately not in this repo, which is how the anti-scope-creep rule below -
    no multi-tenancy, billing or user accounts at any phase in this repo - is honoured rather than
-   bent.
+   bent. Next.
 
 What is *not* in this plan, and was considered: an agent harness of Tewip's own. Tewip already has
 one, and the market term describes the runtime around a model - the loop, tool dispatch with

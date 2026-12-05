@@ -261,3 +261,42 @@ describe("the README's account of the browser and component-test tools", () => {
     );
   });
 });
+
+// Phase 250: the front page said the same thing twice.
+//
+// Rewriting the opening around the agent audit meant writing the pitch at the top - and the pitch
+// was already there, a thousand lines down, in the section that had carried it since Phase 139.
+// Two copies of the competitor list and two copies of "nobody answers the question an IT
+// department has to sign off on", in the file most people read and nobody reads end to end. The
+// copies would have drifted apart and then one of them would have been wrong.
+//
+// **The population is zero and was one.** 579 sentences of twelve words or more, none repeated,
+// once the duplicate above was removed. So this is a tripwire rather than a finding, and it is
+// worth having for the same reason the 300-line rule is: the next person to add a section will
+// quote the lead, because quoting the lead is the natural thing to do.
+describe('the README says a thing once', () => {
+  it('repeats no sentence of twelve words or more', () => {
+    const NL = String.fromCharCode(10);
+    // Code blocks and table rows repeat legitimately - the same command in two places is a
+    // convenience, not drift - so only prose is compared.
+    //
+    // Headings go too, and that is not tidiness. A heading ending in a question mark splits as a
+    // sentence boundary, so `## What is your AI agent allowed to do? (Phase 139)` glues
+    // "(Phase 139)" onto the front of the paragraph beneath it - and two identical paragraphs then
+    // compare unequal because one of them is wearing a heading. The sabotage for this test put the
+    // duplicated pitch back and the check stayed quiet, which is how the hole was found.
+    const prose = README.split(NL)
+      .filter((line) => !line.trim().startsWith('|') && !line.trim().startsWith('#'))
+      .join(NL)
+      .replace(/```[\s\S]*?```/g, '');
+    const sentences = prose
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.replace(/\s+/g, ' ').trim())
+      .filter((s) => s.split(' ').length >= 12);
+    assert.ok(sentences.length > 300, `only ${sentences.length} sentences were read, so this test is looking at almost nothing`);
+    const counted = new Map<string, number>();
+    for (const s of sentences) counted.set(s, (counted.get(s) ?? 0) + 1);
+    const repeated = [...counted.entries()].filter(([, n]) => n > 1).map(([s, n]) => `x${n}: ${s.slice(0, 90)}…`);
+    assert.deepEqual(repeated, [], `the README says these in two places, and two copies drift apart:${NL}${repeated.join(NL)}`);
+  });
+});

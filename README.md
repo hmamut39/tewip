@@ -41,7 +41,10 @@ checks before it.
 more than it was when we approved it, and did any answer get worse?** It names the row that moved
 and the tool that arrived, and it refuses rather than guessing in the two cases that would make the
 comparison worthless - a bundle that no longer matches its own digest, and a bundle belonging to a
-different project. A clean-looking diff drawn from a document somebody edited reads as reassurance,
+different project. Which project an audit is *of* is the repository and the path inside it, not the
+directory it was run from: `tewip agent .` and `tewip agent /srv/bot` are one project, a CI checkout
+and a laptop checkout are one project, and `packages/bot` and `packages/web` in one monorepo are
+two. A clean-looking diff drawn from a document somebody edited reads as reassurance,
 which is worse than no diff at all.
 
 `--attest` writes the audit as an artifact instead of prose, because a markdown report is a claim

@@ -20,7 +20,7 @@
 //     fingerprint and a later bundle can be compared against it by one string.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { seal, type Seal } from '../attest/seal.ts';
 import { signingKey } from '../attest/attest.ts';
 import { AGENT_MEASURED } from '../evidence/confidence-agent.ts';
@@ -29,6 +29,15 @@ import { inventoryOf, type Capability } from './inventory.ts';
 import { FRAMEWORKS_READ } from './tools.ts';
 import type { AgentDecision, AgentVerdict } from './agent-verdict.ts';
 import type { AgentScan } from './scan.ts';
+
+/**
+ * A Windows path separator, written as a character code.
+ *
+ * Spelled this way because every quoting layer between a script and a file eats a lone backslash,
+ * and the result is a `split` on nothing that silently never splits. This project has produced
+ * that defect often enough to stop writing the character.
+ */
+const SLASH = String.fromCharCode(92);
 
 /** Something this bundle will not vouch for, said out loud rather than left out. */
 export interface AgentRefusal {
@@ -63,7 +72,21 @@ export interface AttestedCheck {
 }
 
 export interface AgentAttestation {
+  /** The resolved path that was audited, spelled with forward slashes. */
   project: string;
+  /**
+   * The repository this is an audit of, which is what identifies it across machines.
+   *
+   * The path cannot do that job and the first version of this tried to make it. `tewip agent .`
+   * recorded `"."` while `tewip agent /srv/bot` recorded the path, so the same project audited two
+   * ways refused to compare - with a message blaming the reader for pointing at the wrong bundle.
+   * A CI checkout at /home/runner/work/x/x and a laptop checkout of the same repository have the
+   * same problem and it is not fixable by resolving the path, because both are correct.
+   *
+   * Empty where the audited project is not a git checkout or has no origin, and the comparison
+   * then falls back to the resolved path, which is the best identity left.
+   */
+  repository: string;
   /** The commit this describes, when the audited project is a git checkout. */
   commit: string;
   at: string;
@@ -108,6 +131,37 @@ function toolVersion(): string {
 }
 
 /** The commit, or '' when this is not a git checkout. Never throws: a bundle is still a bundle. */
+function originOf(root: string): string {
+  try {
+    const url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    // A clone of a folder is not an identity. `git clone ./repo` leaves an origin that is a
+    // filesystem path, which says no more about which project this is than the project path
+    // already does - and comparing one against a real remote produces a confident refusal that
+    // sets a path beside a URL and calls them different repositories. Treated as absent, so the
+    // comparison falls back to the path and says plainly that neither names a repository.
+    if (!/^(?:https?:\/\/|git@|ssh:\/\/|git:\/\/)/i.test(url)) return '';
+    // Normalised so the same repository reached over ssh and over https is one repository.
+    const origin = url
+      .replace(/^git@([^:]+):/, 'https://$1/')
+      .replace(/\.git$/, '')
+      .replace(/\/+$/, '')
+      .toLowerCase();
+    // **And where in it.** `git` walks up, so asking a directory for its origin answers with the
+    // origin of whatever repository happens to contain it - a scratch folder under somebody's home
+    // directory reports the home directory's repository, and two unrelated projects under one
+    // parent would then compare as the same project. Found by a test run from a temporary
+    // directory on a machine where the home directory is a checkout.
+    //
+    // It is also the honest answer for a monorepo, where `packages/bot` and `packages/web` are two
+    // agents in one repository and the repository alone cannot tell them apart.
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const within = relative(top, resolve(root)).split(SLASH).join('/');
+    return within ? `${origin}#${within}` : origin;
+  } catch {
+    return '';
+  }
+}
+
 function commitOf(root: string): string {
   try {
     return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -170,7 +224,8 @@ export function refusalsIn(scan: AgentScan, decision: AgentDecision): AgentRefus
 export function attestAgent(scan: AgentScan, decision: AgentDecision, root: string, now = new Date()): AgentAttestation {
   const inventory = inventoryOf(scan, now);
   const bundle: AgentAttestation = {
-    project: root,
+    project: resolve(root).split(SLASH).join('/'),
+    repository: originOf(root),
     commit: commitOf(root),
     at: now.toISOString(),
     verdict: decision.verdict,

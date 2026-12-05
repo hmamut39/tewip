@@ -9,6 +9,7 @@
 // empty, that the fingerprint and the digest both move when the agent's capabilities move, and
 // that editing a sealed bundle is caught.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -235,7 +236,12 @@ describe('what changed since the audit you kept', () => {
     const one = project({ 'a.ts': READS });
     const two = project({ 'a.ts': DELETES });
     const drift = driftSince(attestAgent(scanAgent(one), judgeAgent(scanAgent(one)), one), attestAgent(scanAgent(two), judgeAgent(scanAgent(two)), two));
-    assert.match(String(drift.refused), /which is not a comparison/);
+    // Which sentence it refuses with depends on the machine - a temporary directory inside
+    // somebody's home checkout has a repository and one outside any checkout has none - so what
+    // is asserted is the refusal, not the wording. The wording is pinned below on bundles built
+    // by hand, where the environment cannot change the answer.
+    assert.ok(drift.refused, 'two unrelated directories are not one project');
+    assert.deepEqual(drift.added, []);
   });
 
   // A question Tewip added since the bundle was written is a change in the auditor, not in the
@@ -250,5 +256,94 @@ describe('what changed since the audit you kept', () => {
     const drift = driftSince(resealed as unknown as typeof now, now);
     assert.equal(drift.refused, undefined, 'this bundle is honestly sealed and must be compared');
     assert.deepEqual(drift.rows, [], 'the row that only exists now is not drift');
+  });
+});
+
+// Phase 253: found by comparing Tewip's own repository against itself and being refused.
+//
+// The project identity was the path, and the path is not an identity. `tewip agent .` recorded
+// "." while an absolute path recorded the path, so the same project audited two ways would not
+// compare - and the message told the reader they had pointed at the wrong bundle. The same thing
+// waits for anybody whose baseline was produced in CI and who re-runs it on a laptop: both paths
+// are correct and they will never match.
+describe('which project an audit is of', () => {
+  const READS = `server.registerTool("read_report", { description: "Reads a report." });`;
+  const reseal = (b: Record<string, unknown>) => {
+    const copy = { ...b };
+    delete copy.seal;
+    copy.seal = { digest: digestOf(copy) };
+    return copy;
+  };
+
+  it('records a resolved path, never the word the caller typed', () => {
+    const root = project({ 'a.ts': READS });
+    const scan = scanAgent(root);
+    const bundle = attestAgent(scan, judgeAgent(scan), root);
+    assert.doesNotMatch(bundle.project, /^\.{1,2}$/, 'the project is resolved, so two spellings of one directory are one project');
+    assert.ok(bundle.project.includes('/'), 'and spelled with forward slashes like every other path in a Tewip report');
+  });
+
+  it('compares one repository against itself across two different checkouts', () => {
+    const root = project({ 'a.ts': READS });
+    const scan = scanAgent(root);
+    const now = { ...attestAgent(scan, judgeAgent(scan), root), repository: 'https://github.com/someone/bot' };
+    const elsewhere = reseal({ ...now, project: '/home/runner/work/bot/bot' });
+    const drift = driftSince(elsewhere as unknown as typeof now, reseal(now) as unknown as typeof now);
+    assert.equal(drift.refused, undefined, 'the same repository checked out twice is one project');
+  });
+
+  it('refuses two different repositories, and names them', () => {
+    const root = project({ 'a.ts': READS });
+    const scan = scanAgent(root);
+    const mine = { ...attestAgent(scan, judgeAgent(scan), root), repository: 'https://github.com/someone/bot' };
+    const theirs = reseal({ ...mine, repository: 'https://github.com/other/agent' });
+    const drift = driftSince(theirs as unknown as typeof mine, reseal(mine) as unknown as typeof mine);
+    assert.match(String(drift.refused), /github\.com\/other\/agent/);
+    assert.match(String(drift.refused), /which is not a comparison/);
+  });
+
+  it('says plainly when neither bundle names a repository', () => {
+    // Built by hand with no repository on either side. Deriving this from a temporary directory
+    // was the first attempt and it depends on the machine: `git` walks up, so a temp directory
+    // under a home directory that is itself a checkout reports that checkout's origin.
+    const root = project({ 'a.ts': READS });
+    const scan = scanAgent(root);
+    const here = reseal({ ...attestAgent(scan, judgeAgent(scan), root), repository: '' });
+    const there = reseal({ ...(here as Record<string, unknown>), project: '/somewhere/else' });
+    const drift = driftSince(there as never, here as never);
+    assert.match(String(drift.refused), /neither names a repository/);
+  });
+
+  // A clone of a folder leaves an origin that is a filesystem path. It says no more about which
+  // project this is than the project path already does, and setting one beside a real remote
+  // produces a refusal that compares a path to a URL and calls them different repositories.
+  it('does not treat a clone of a local folder as a repository', () => {
+    const root = project({ 'a.ts': READS });
+    execFileSync('git', ['init', '--quiet'], { cwd: root });
+    execFileSync('git', ['remote', 'add', 'origin', root], { cwd: root });
+    const scan = scanAgent(root);
+    assert.equal(attestAgent(scan, judgeAgent(scan), root).repository, '');
+
+    execFileSync('git', ['remote', 'set-url', 'origin', 'git@github.com:someone/bot.git'], { cwd: root });
+    assert.equal(attestAgent(scan, judgeAgent(scan), root).repository, 'https://github.com/someone/bot', 'ssh and https are one repository');
+  });
+
+  // The defect this phase was really about. `git` answers from whatever repository contains the
+  // directory, so a folder that merely sits inside a checkout was stamped with that checkout's
+  // identity - and two unrelated projects under one parent then compared as the same project. It
+  // is the same answer a monorepo needs: `packages/bot` and `packages/web` are two agents in one
+  // repository, and the repository alone cannot tell them apart.
+  it('names where in the repository it is, not only which repository', () => {
+    const root = project({ 'packages/bot/a.ts': READS, 'packages/web/a.ts': READS });
+    execFileSync('git', ['init', '--quiet'], { cwd: root });
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/someone/mono.git'], { cwd: root });
+
+    const idOf = (dir: string) => {
+      const scan = scanAgent(dir);
+      return attestAgent(scan, judgeAgent(scan), dir).repository;
+    };
+    assert.equal(idOf(root), 'https://github.com/someone/mono', 'the repository root is the repository');
+    assert.equal(idOf(join(root, 'packages', 'bot')), 'https://github.com/someone/mono#packages/bot');
+    assert.notEqual(idOf(join(root, 'packages', 'bot')), idOf(join(root, 'packages', 'web')), 'two agents in one repository are two projects');
   });
 });

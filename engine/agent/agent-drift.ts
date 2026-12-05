@@ -61,8 +61,27 @@ export function driftSince(before: AgentAttestation, now: AgentAttestation): Dri
       refused: 'the bundle given does not match its own digest, so it has been changed since it was sealed - comparing against it would produce a clean-looking answer from a document that was already tampered with',
     };
   }
-  if (before.project !== now.project) {
-    return { ...empty, refused: `that bundle is an audit of ${before.project} and this is ${now.project}, which is not a comparison` };
+  // Is this the same project? The repository answers it across machines and the path does not.
+  //
+  // The first version compared paths alone, and refused to compare Tewip's own repository against
+  // itself because one run was given `.` and the other an absolute path - with a message telling
+  // the reader they had pointed at the wrong bundle. The same failure is waiting for anybody whose
+  // baseline was produced in CI at /home/runner/work/x/x and who re-runs it on a laptop: both
+  // paths are correct and they will never match.
+  //
+  // So the origin decides where both bundles have one, and the path is the fallback where either
+  // does not. Falling back is weaker and is only reached for a project with no git origin, where
+  // there is nothing better to go on.
+  const sameRepository = Boolean(before.repository) && Boolean(now.repository) && before.repository === now.repository;
+  const differentRepository = Boolean(before.repository) && Boolean(now.repository) && before.repository !== now.repository;
+  if (differentRepository) {
+    return { ...empty, refused: `that bundle is an audit of ${before.repository} and this is ${now.repository}, which is not a comparison` };
+  }
+  if (!sameRepository && before.project !== now.project) {
+    return {
+      ...empty,
+      refused: `that bundle is an audit of ${before.project} and this is ${now.project}, and neither names a repository to tell whether they are the same project`,
+    };
   }
 
   const standingWas = new Map(before.checks.map((c) => [c.question, c.standing]));

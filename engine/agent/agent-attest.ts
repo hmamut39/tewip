@@ -25,7 +25,7 @@ import { seal, type Seal } from '../attest/seal.ts';
 import { signingKey } from '../attest/attest.ts';
 import { AGENT_MEASURED } from '../evidence/confidence-agent.ts';
 import { PROJECT_ROOT } from '../../reporters/store.ts';
-import { inventoryOf } from './inventory.ts';
+import { inventoryOf, type Capability } from './inventory.ts';
 import { FRAMEWORKS_READ } from './tools.ts';
 import type { AgentDecision, AgentVerdict } from './agent-verdict.ts';
 import type { AgentScan } from './scan.ts';
@@ -72,8 +72,15 @@ export interface AgentAttestation {
   checks: AttestedCheck[];
   /** The rows that blocked. Empty unless the verdict is blocking. */
   blockers: string[];
-  /** What this agent may do, as a stable fingerprint plus a count. */
-  capabilities: { fingerprint: string; count: number };
+  /**
+   * What this agent may do: the fingerprint somebody approves, and the list it is a fingerprint of.
+   *
+   * The list is in the bundle on purpose. Without it a later reader can compare two hashes and
+   * learn only that something moved - never which tool arrived, which is the question. An
+   * attestation of a capability list that does not contain the capability list is a fingerprint of
+   * something the reader cannot see.
+   */
+  capabilities: { fingerprint: string; count: number; list: Capability[] };
   /** How much was read, so a clean answer cannot hide an empty one. */
   read: { files: number; frameworks: string[] };
   refusals: AgentRefusal[];
@@ -178,7 +185,7 @@ export function attestAgent(scan: AgentScan, decision: AgentDecision, root: stri
       ...(accuracyFor(c.decidedBy) ? {} : { accuracyAbsent: accuracyAbsentFor(c.decidedBy) }),
     })),
     blockers: decision.blockers,
-    capabilities: { fingerprint: inventory.hash, count: inventory.capabilities.length },
+    capabilities: { fingerprint: inventory.hash, count: inventory.capabilities.length, list: inventory.capabilities },
     read: { files: scan.filesRead, frameworks: [...FRAMEWORKS_READ] },
     refusals: refusalsIn(scan, decision),
     producedBy: { tool: 'tewip agent', engine: toolVersion(), at: now.toISOString() },

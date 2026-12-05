@@ -32,6 +32,13 @@ export interface AgentCommand {
    * refusals - checked later with `tewip attest --verify`.
    */
   attest?: string;
+  /**
+   * Compare against a bundle written earlier by `--attest`.
+   *
+   * The one question worth asking of an artifact somebody kept: is this agent allowed to do more
+   * than it was when we approved it, and did any answer get worse?
+   */
+  since?: string;
 }
 
 /**

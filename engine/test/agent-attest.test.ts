@@ -16,9 +16,10 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { accuracyFor, attestAgent, refusalsIn, renderAgentAttestation } from '../agent/agent-attest.ts';
 import { judgeAgent } from '../agent/agent-verdict.ts';
+import { driftSince, renderDrift } from '../agent/agent-drift.ts';
 import { scanAgent } from '../agent/scan.ts';
 import { inventoryOf } from '../agent/inventory.ts';
-import { check } from '../attest/seal.ts';
+import { check, digestOf } from '../attest/seal.ts';
 import { AGENT_MEASURED } from '../evidence/confidence-agent.ts';
 
 const NL = String.fromCharCode(10);
@@ -177,5 +178,77 @@ describe('the agent audit, sealed', () => {
     for (const r of bundle.refusals) {
       assert.doesNotMatch(r.why, /this report/i, `a refusal points at something the bundle does not contain: ${r.why}`);
     }
+  });
+});
+
+// Phase 252: the one question worth asking of an artifact somebody kept.
+//
+// A sealed bundle is only worth keeping if it can be asked something later, and there is one
+// question: is this agent allowed to do more than it was when we approved it, and did any answer
+// get worse? Two refusals matter more than the answer, because skipping either makes the whole
+// comparison worthless.
+describe('what changed since the audit you kept', () => {
+  const READS = `server.registerTool("read_report", { description: "Reads a report." });`;
+  const DELETES = `server.registerTool("delete_customer", { description: "Deletes a customer for good." });`;
+
+  it('says a verdict got worse, names the row, and names the tool that arrived', () => {
+    const root = project({ 'a.ts': READS });
+    const before = attestAgent(scanAgent(root), judgeAgent(scanAgent(root)), root);
+    writeFileSync(join(root, 'a.ts'), READS + NL + DELETES, 'utf8');
+    const after = attestAgent(scanAgent(root), judgeAgent(scanAgent(root)), root);
+
+    const drift = driftSince(before, after);
+    assert.equal(drift.refused, undefined);
+    assert.equal(drift.worse, true);
+    assert.equal(drift.better, false);
+    assert.ok(drift.rows.some((r) => r.carriesTheExitCode && r.question.includes('cannot be undone')));
+    assert.deepEqual(drift.added.map((c) => c.name), ['delete_customer']);
+    assert.deepEqual(drift.removed, []);
+    assert.equal(drift.fingerprintMoved, true);
+    assert.match(renderDrift(drift, 'approved.json').join(NL), /This got worse/);
+  });
+
+  it('says so when nothing moved', () => {
+    const root = project({ 'a.ts': READS });
+    const before = attestAgent(scanAgent(root), judgeAgent(scanAgent(root)), root);
+    const after = attestAgent(scanAgent(root), judgeAgent(scanAgent(root)), root);
+    const drift = driftSince(before, after);
+    assert.equal(drift.fingerprintMoved, false);
+    assert.deepEqual(drift.rows, []);
+    assert.match(renderDrift(drift, 'approved.json').join(NL), /Nothing changed/);
+  });
+
+  // The refusal that matters most. A clean-looking diff drawn from a document somebody edited is
+  // worse than no diff at all, because it reads as reassurance.
+  it('refuses to compare against a bundle that no longer matches its own digest', () => {
+    const root = project({ 'a.ts': READS });
+    const before = attestAgent(scanAgent(root), judgeAgent(scanAgent(root)), root);
+    const after = attestAgent(scanAgent(root), judgeAgent(scanAgent(root)), root);
+    const edited = { ...before, verdict: 'blocking' as const, headline: 'Blocking: it was always like this.' };
+    const drift = driftSince(edited, after);
+    assert.match(String(drift.refused), /does not match its own digest/);
+    assert.deepEqual(drift.added, [], 'a refused comparison fills in nothing else');
+    assert.match(renderDrift(drift, 'approved.json').join(NL), /\*\*Not compared\.\*\*/);
+  });
+
+  it('refuses to compare two different projects', () => {
+    const one = project({ 'a.ts': READS });
+    const two = project({ 'a.ts': DELETES });
+    const drift = driftSince(attestAgent(scanAgent(one), judgeAgent(scanAgent(one)), one), attestAgent(scanAgent(two), judgeAgent(scanAgent(two)), two));
+    assert.match(String(drift.refused), /which is not a comparison/);
+  });
+
+  // A question Tewip added since the bundle was written is a change in the auditor, not in the
+  // agent, and reporting it as drift would be a finding about Tewip wearing the project's clothes.
+  it('does not call a newly added question a change in the agent', () => {
+    const root = project({ 'a.ts': READS });
+    const now = attestAgent(scanAgent(root), judgeAgent(scanAgent(root)), root);
+    const older = { ...now, checks: now.checks.slice(1) };
+    // Re-seal, or the digest check refuses before the question is reached.
+    const resealed = { ...older, seal: undefined } as unknown as Record<string, unknown>;
+    resealed.seal = { digest: digestOf(resealed) };
+    const drift = driftSince(resealed as unknown as typeof now, now);
+    assert.equal(drift.refused, undefined, 'this bundle is honestly sealed and must be compared');
+    assert.deepEqual(drift.rows, [], 'the row that only exists now is not drift');
   });
 });

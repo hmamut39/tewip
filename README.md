@@ -19,6 +19,7 @@ offline, in CI, before anything runs. No model is called and nothing leaves the 
 tewip agent                     # every tool, how far each one reaches, and what stands in the way
 tewip agent --gate              # non-zero when something that cannot be undone has nothing to refuse
 tewip agent --attest audit.json # the same answer, sealed, for an auditor to keep
+tewip agent --since audit.json  # what changed since the audit you approved
 ```
 
 It ends in **one verdict**, and none of the four is "safe": `Blocking`, `Nothing blocking`,
@@ -35,6 +36,13 @@ and held to them in both directions. It is measured on real agent code: the offi
 browser-use, CrewAI and LangChain are pinned in [`corpus/expected.json`](corpus/expected.json) at a
 commit, with every number checked by hand, and each of those repositories found defects in the
 checks before it.
+
+`--since` is the question worth asking of a bundle six weeks later: **is this agent allowed to do
+more than it was when we approved it, and did any answer get worse?** It names the row that moved
+and the tool that arrived, and it refuses rather than guessing in the two cases that would make the
+comparison worthless - a bundle that no longer matches its own digest, and a bundle belonging to a
+different project. A clean-looking diff drawn from a document somebody edited reads as reassurance,
+which is worse than no diff at all.
 
 `--attest` writes the audit as an artifact instead of prose, because a markdown report is a claim
 anybody can edit, from an engine nobody can identify, about a commit nobody recorded. The bundle

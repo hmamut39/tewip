@@ -8,7 +8,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { scanAgent } from './scan.ts';
 import { judgeAgent, type AgentDecision } from './agent-verdict.ts';
-import { attestAgent, bundleText, renderAgentAttestation } from './agent-attest.ts';
+import { attestAgent, bundleText, renderAgentAttestation, type AgentAttestation } from './agent-attest.ts';
+import { driftSince, renderDrift } from './agent-drift.ts';
 import { changedSince, inventoryOf, renderInventory, type Inventory } from './inventory.ts';
 import { INVENTORY_AT, renderAgent, type AgentCommand } from './agent-command.ts';
 
@@ -52,6 +53,17 @@ export function runAgent(cmd: AgentCommand): { report: string; decision: AgentDe
     mkdirSync(dirname(cmd.attest), { recursive: true });
     writeFileSync(cmd.attest, bundleText(bundle), 'utf8');
     report += NL + renderAgentAttestation(bundle).join(NL);
+  }
+  if (cmd.since) {
+    // Built fresh rather than reusing a bundle written this run, so `--since` works on its own.
+    const mine = attestAgent(scan, decision, cmd.root);
+    try {
+      const kept = JSON.parse(readFileSync(cmd.since, 'utf8')) as AgentAttestation;
+      report += NL + renderDrift(driftSince(kept, mine), cmd.since).join(NL);
+    } catch (error) {
+      // A file that cannot be read is not a comparison that found nothing.
+      report += NL + renderDrift({ refused: `that file could not be read as an audit bundle: ${error instanceof Error ? error.message : String(error)}`, was: 'unknown', now: mine.verdict, worse: false, better: false, rows: [], added: [], removed: [], fingerprintMoved: false }, cmd.since).join(NL);
+    }
   }
   if (cmd.out) writeFileSync(cmd.out, report, 'utf8');
   else console.log(report);

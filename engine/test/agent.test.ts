@@ -29,6 +29,7 @@ import { runAgent } from '../agent/run-agent.ts';
 import { sharedNameSection, sharedNames } from '../agent/same-name.ts';
 import { canRefuse, judgeAgent, verdictSection } from '../agent/agent-verdict.ts';
 import { FRAMEWORKS_NOT_READ } from '../agent/frameworks.ts';
+import { delegationIn, delegationSection, humanInTheGraph } from '../agent/delegation.ts';
 import { NOT_MEASURED } from '../evidence/confidence.ts';
 
 const NL = String.fromCharCode(10);
@@ -493,7 +494,7 @@ describe('the report', () => {
   });
 
   it('says what it looked for when it finds nothing', () => {
-    const page = renderAgent({ tools: [], injections: [], poisoned: [], borrowed: [], executes: [], toothless: [], hangs: [], doors: [], guards: [], filesRead: 9, emptyBudget: null, config: { read: [], findings: [], servers: [], hasAllowList: false, hasEnforcedHook: false }, coverage: [], evals: { frameworks: [], files: [] } }, '.');
+    const page = renderAgent({ tools: [], injections: [], poisoned: [], borrowed: [], executes: [], toothless: [], hangs: [], doors: [], guards: [], delegation: { nodes: [], handoffs: [] }, filesRead: 9, emptyBudget: null, config: { read: [], findings: [], servers: [], hasAllowList: false, hasEnforcedHook: false }, coverage: [], evals: { frameworks: [], files: [] } }, '.');
     assert.match(page, /No tool definitions were found in 9 file/);
     assert.match(page, /not a finding that this agent has no tools/);
     assert.match(page, /MCP SDKs/);
@@ -1606,5 +1607,110 @@ describe('what a tool can do, and what its reader can do', () => {
   it('still reads the description, not only the name', () => {
     const caps = capabilitiesOf('run_step', 'Reads the customer database.');
     assert.ok(caps.includes('private-data'), 'a neutral name with a telling description still counts');
+  });
+});
+
+// Phase 259: which agent hands work to which.
+//
+// GPT Researcher runs eight agents over a LangGraph state machine and declares one tool, so
+// everything else in this file saw one tool and said nothing blocking about a system that reads
+// the open web and publishes a report. The agents are nodes; the delegation is edges.
+describe('the graph of agents, and the person in it', () => {
+  const GRAPH = [
+    'workflow = StateGraph(ResearchState)',
+    'workflow.add_node("browser", agents["research"].run_initial_research)',
+    'workflow.add_node("planner", agents["editor"].plan_research)',
+    'workflow.add_node("human", agents["human"].review_plan)',
+    'workflow.add_node("researcher", agents["editor"].run_parallel_research)',
+    'workflow.set_entry_point("browser")',
+    "workflow.add_edge('browser', 'planner')",
+    "workflow.add_edge('planner', 'human')",
+    'workflow.add_conditional_edges(',
+    "    'human',",
+    '    self._route_human_feedback,',
+    '    {"accept": "researcher", "revise": "planner"},',
+    ')',
+  ].join(NL);
+
+  it('reads the nodes, the entry point and both branches of a conditional edge', () => {
+    const d = delegationIn('orchestrator.py', GRAPH, blank(GRAPH, true));
+    assert.deepEqual(d.nodes.map((n) => n.name), ['browser', 'planner', 'human', 'researcher']);
+    assert.equal(d.nodes[0]?.handler, 'agents["research"].run_initial_research', 'the handler is kept, so the row can be checked');
+    assert.ok(d.handoffs.some((h) => h.from === 'START' && h.to === 'browser' && h.how === 'entry'));
+    assert.ok(d.handoffs.some((h) => h.from === 'browser' && h.to === 'planner' && h.how === 'edge'));
+    const branches = d.handoffs.filter((h) => h.from === 'human' && h.how === 'branch').map((h) => h.to).sort();
+    assert.deepEqual(branches, ['planner', 'researcher'], 'both branches of the conditional edge, from the map');
+  });
+
+  // The ASI09 test, asked of a graph instead of a call: a step that asks and cannot act on the
+  // answer is not a gate. In the graph, "can act" is visible - the node is the source of a
+  // conditional edge, so what the person says decides where the work goes.
+  it('calls a person a gate only when their answer routes the work', () => {
+    const routing = delegationIn('a.py', GRAPH, blank(GRAPH, true));
+    const [person] = humanInTheGraph(routing);
+    assert.equal(person?.node.name, 'human');
+    assert.equal(person?.canRefuse, true);
+    assert.deepEqual([...(person?.routesTo ?? [])].sort(), ['planner', 'researcher']);
+
+    const straightThrough = [
+      'workflow.add_node("human", agents["human"].review_plan)',
+      'workflow.add_node("writer", agents["writer"].run)',
+      "workflow.add_edge('human', 'writer')",
+    ].join(NL);
+    const d2 = delegationIn('b.py', straightThrough, blank(straightThrough, true));
+    const [p2] = humanInTheGraph(d2);
+    assert.equal(p2?.node.name, 'human', 'the person is still reported');
+    assert.equal(p2?.canRefuse, false, 'but the work continues the same way whatever they say');
+    assert.match(delegationSection(d2).join(NL), /is not a gate/);
+  });
+
+  it('does not read a graph drawn in a docstring', () => {
+    const prose = ['def build():', '    """Wires the graph.', '', '    workflow.add_node("ghost", handler)', '    """', '    pass'].join(NL);
+    assert.deepEqual(delegationIn('c.py', prose, blank(prose, true)).nodes, []);
+  });
+
+  it('says when an edge names a node it never saw registered', () => {
+    const dangling = ['workflow.add_node("a", one)', "workflow.add_edge('a', 'nowhere')"].join(NL);
+    const page = delegationSection(delegationIn('d.py', dangling, blank(dangling, true))).join(NL);
+    assert.match(page, /appear in an edge and are not a node this read/);
+    assert.match(page, /`nowhere`/);
+  });
+
+  it('refuses to say which tools an agent can reach', () => {
+    const page = delegationSection(delegationIn('e.py', GRAPH, blank(GRAPH, true))).join(NL);
+    assert.match(page, /does \*\*not\*\* say: which tools each of these agents can reach/);
+  });
+});
+
+// Phase 259, found by sabotage: the graph gate reached the report and not the verdict.
+describe('a person in the graph is a gate the verdict counts', () => {
+  const RISKY = ['@server.tool()', 'async def delete_everything(id: str):', '    "Deletes everything, for good."', '    return db.delete(id)', ''].join(NL);
+
+  it('does not block when the person in the graph can route the work', () => {
+    const root = project({
+      'a.py': RISKY + [
+        'workflow.add_node("human", agents["human"].review_plan)',
+        'workflow.add_node("writer", agents["writer"].run)',
+        'workflow.add_conditional_edges(',
+        "    'human',",
+        '    route,',
+        '    {"accept": "writer", "revise": "human"},',
+        ')',
+      ].join(NL),
+    });
+    const scan = scanAgent(root);
+    assert.ok(scan.tools.some((t) => t.name === 'delete_everything'), 'the fixture must have a tool that cannot be undone');
+    assert.equal(scan.guards.filter((g) => g.kind === 'asks-a-person').length, 0, 'and no gate the guard check can see, or this proves nothing');
+    assert.equal(canRefuse(scan), true, 'the person in the graph is the gate');
+    assert.equal(judgeAgent(scan).verdict, 'nothing-blocking');
+  });
+
+  it('still blocks when the person in the graph cannot refuse', () => {
+    const root = project({
+      'a.py': RISKY + ['workflow.add_node("human", agents["human"].review_plan)', 'workflow.add_node("writer", agents["writer"].run)', "workflow.add_edge('human', 'writer')"].join(NL),
+    });
+    const scan = scanAgent(root);
+    assert.equal(canRefuse(scan), false, 'a person with one way out decides nothing');
+    assert.equal(judgeAgent(scan).verdict, 'blocking');
   });
 });

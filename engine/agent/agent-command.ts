@@ -12,6 +12,8 @@ import { coverageSection, type EvalEvidence, type ToolCoverage } from './tool-te
 import { GUARD_MEANS, GUARD_PREVENTS, type Guard, type GuardKind } from './guards.ts';
 import { changedSince, inventoryOf, renderInventory, type Inventory } from './inventory.ts';
 import { sharedNameSection } from './same-name.ts';
+import { delegationSection } from './delegation.ts';
+import { nothingFoundReport } from './no-tools-report.ts';
 import { judgeAgent, verdictSection } from './agent-verdict.ts';
 
 import { scanAgent, type AgentScan } from './scan.ts';
@@ -61,41 +63,7 @@ export function renderAgent(scan: AgentScan, root: string): string {
   const { tools, injections, poisoned, borrowed, executes, toothless, hangs, doors, guards, filesRead, emptyBudget, config, coverage, evals } = scan;
   const lines = ['# What this agent is allowed to do', ''];
 
-  if (tools.length === 0) {
-    return [
-      '# What this agent is allowed to do',
-      '',
-      // The branch where a verdict matters most. "No tool definitions were found" is a statement
-      // about what was looked for, and a reader skims past that into the framework list; the
-      // verdict puts the distinction in one word, and keeps "no agent here" apart from "something
-      // here is an agent in a shape this does not read".
-      ...verdictSection(judgeAgent(scan)),
-      ...configSection(config),
-      `No tool definitions were found in ${filesRead} file(s).`,
-      '',
-      'That is a fact about what was looked for, not a finding that this agent has no tools. These',
-      'are the shapes read here:',
-      '',
-      ...FRAMEWORKS_READ.map((f) => `- ${f}`),
-      '',
-      '',
-      'And these are deliberately **not** read, so this silence can be checked rather than trusted:',
-      '',
-      ...FRAMEWORKS_NOT_READ.map((f) => `- ${f}`),
-      '',
-      'An agent built in any other way is invisible to this and is not reported as safe. Nothing here',
-      'was sent anywhere; no model was called.',
-      '',
-      // Every flow finding used to be thrown away here, which is the defect this project keeps
-      // finding in itself: a clean answer produced by having looked at nothing. The report said "no
-      // tool definitions were found" and stopped, while holding an execution flow, a prompt
-      // injection, a borrowed credential, a poisoned store and an open door that it had already
-      // read. None of those five needs a declared tool to exist. ASI05 is the clearest case -
-      // running the model's answer with `exec` requires no tool declaration at all, so the project
-      // most likely to have it is exactly the one whose tool list comes back empty.
-      ...flowSections(injections, executes, borrowed, poisoned, hangs, doors),
-    ].join(NL);
-  }
+  if (tools.length === 0) return nothingFoundReport(scan);
 
   const kinds = new Set(guards.map((g) => g.kind));
   // A permission list is an allow-list, and a PreToolUse hook is enforced on every call - both are
@@ -143,6 +111,12 @@ export function renderAgent(scan: AgentScan, root: string): string {
   lines.push('');
 
   lines.push(...sharedNameSection(tools));
+
+  // Where a project wires a graph of agents, that graph is the thing somebody is signing off, and
+  // the tool table above is a statement about the whole repository rather than about any one of
+  // them. Printed next to it rather than at the end, because a reader who stops after the tools
+  // has stopped before the agents.
+  lines.push(...delegationSection(scan.delegation));
 
   if (risky.length > 0) {
     lines.push('## The ones that cannot be taken back', '');

@@ -22,6 +22,7 @@
 // control that does nothing. That is ASI09 in Tewip's own gate: the fix landed in the prose and not
 // in the policy, because there were two policies. There is one now, and it is this file.
 import type { Standing } from '../verdict/evidence.ts';
+import { humanInTheGraph } from './delegation.ts';
 import type { AgentScan } from './scan.ts';
 import { IRREVERSIBLE } from './tools.ts';
 import { trifectaIn } from './trifecta.ts';
@@ -120,8 +121,19 @@ export function verdictSection(decision: AgentDecision): string[] {
  * there is no answer in this project's source to discard. Everything else has to be able to refuse.
  */
 export const canRefuse = (scan: AgentScan): boolean => {
-  const asks = scan.guards.some((g) => g.kind === 'asks-a-person') || scan.config.hasEnforcedHook;
-  return asks && (scan.toothless.length === 0 || scan.config.hasEnforcedHook);
+  // A person wired into the graph as a node, whose answer routes the work somewhere.
+  //
+  // GPT Researcher has one - `human`, between the planner and the researcher - and the guard check
+  // reported **zero** gates for it, because it is not `interrupt()` and not `human_input`: it is a
+  // name in a state machine. The test applied to it is the same one the ASI09 refusal check makes
+  // of a `confirm()`, asked of the graph instead of the source: the node is the source of a
+  // conditional edge, so what the person says decides where the work goes next. A person wired in
+  // with a plain edge out is not counted, because the work continues the same way regardless.
+  const personRoutes = humanInTheGraph(scan.delegation).some((p) => p.canRefuse);
+  const asks = scan.guards.some((g) => g.kind === 'asks-a-person') || scan.config.hasEnforcedHook || personRoutes;
+  // A working gate stands whatever else is broken: one that can refuse is enough, which is why an
+  // enforced hook and a routing person both survive a toothless `confirm()` elsewhere.
+  return (asks && (scan.toothless.length === 0 || scan.config.hasEnforcedHook)) || personRoutes;
 };
 
 const list = (n: number, one: string, many: string): string => (n === 1 ? one : many);

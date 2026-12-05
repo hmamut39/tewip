@@ -14,6 +14,7 @@ import { executionFlows, type ExecutionFlow } from './execution-flow.ts';
 import { toothlessGates, type ToothlessGate } from './gate-refuses.ts';
 import { hangRisks, type HangRisk } from './no-deadline.ts';
 import { agentDoors, type AgentDoor } from './agent-door.ts';
+import { delegationIn, type Delegation } from './delegation.ts';
 import { budgetSetToNothing, guardsIn, type Guard } from './guards.ts';
 import { scanConfig, type ConfigScan } from './claude-config.ts';
 import { coverageOf, evalEvidence, type EvalEvidence, type ToolCoverage } from './tool-tests.ts';
@@ -92,6 +93,13 @@ export interface AgentScan {
   config: ConfigScan;
   /** A ceiling that exists in name only. */
   emptyBudget: { file: string; text: string } | null;
+  /**
+   * Which agent hands work to which, where the project wires a graph of them.
+   *
+   * Read because a multi-agent application declares almost no tools: GPT Researcher runs eight
+   * agents over a state machine and declares one tool, so everything else here saw one tool.
+   */
+  delegation: Delegation;
 }
 
 export function scanAgent(root: string): AgentScan {
@@ -106,6 +114,7 @@ export function scanAgent(root: string): AgentScan {
   const hangs: HangRisk[] = [];
   const doors: AgentDoor[] = [];
   const guards: Guard[] = [];
+  const delegation: Delegation = { nodes: [], handoffs: [] };
   let emptyBudget: AgentScan['emptyBudget'] = null;
   let filesRead = 0;
   for (const path of scan.files) {
@@ -147,6 +156,9 @@ export function scanAgent(root: string): AgentScan {
     hangs.push(...hangRisks(where, text, blanked));
     doors.push(...agentDoors(where, text));
     guards.push(...guardsIn(where, text, blanked));
+    const d = delegationIn(where, text, blanked);
+    delegation.nodes.push(...d.nodes);
+    delegation.handoffs.push(...d.handoffs);
     if (!emptyBudget) {
       const empty = budgetSetToNothing(text);
       if (empty) emptyBudget = { file: where, text: empty };
@@ -169,6 +181,7 @@ export function scanAgent(root: string): AgentScan {
     hangs,
     doors,
     guards,
+    delegation,
     filesRead,
     emptyBudget,
     coverage: coverageOf(tools.map((t) => t.name), tests),

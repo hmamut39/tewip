@@ -211,6 +211,12 @@ export function measure(command: Command, root: string, diff?: string): Expectat
       // next shape added to tool-shapes.ts.
       'shared-tool-names': sharedNames(scan.tools).length,
       guards: scan.guards.length,
+      // Which agent hands work to which, where a project wires a graph of them. Pinned from
+      // Phase 259, because a multi-agent application declares almost no tools and every other
+      // number here was measured on projects that declare them: GPT Researcher runs eleven agents
+      // across two graphs and declares one tool.
+      agents: scan.delegation.nodes.length,
+      handoffs: scan.delegation.handoffs.length,
       // The one verdict the command ends in, pinned as the three numbers that determine it rather
       // than as a word, because an expectation here is a number. `blockers` is how many of the two
       // rows that carry the exit code are unmet, so 0 with tools present is nothing-blocking; the

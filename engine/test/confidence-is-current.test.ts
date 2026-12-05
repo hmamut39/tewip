@@ -348,3 +348,60 @@ describe("the README's table of measured checks", () => {
     assert.deepEqual(invented, [], `the README's table claims a measured number for ${invented.join(', ')}, which nothing measures`);
   });
 });
+
+// Phase 261: the file count a precision sentence quotes, held to the corpus that produced it.
+//
+// Three agent rows published a corpus-wide population beside a zero, and all three were wrong.
+//
+//   `executes` said 23,436. The pins summed to 19,908 by the time anybody looked, because the walk
+//   gained exclusions after the sentence was written - `eval/` directories and Python `test_*.py` -
+//   so the denominator shrank while the sentence read as current.
+//   `hangs` said 23,736, the same drift, never re-summed.
+//   `borrowed` said 66,307, which was wrong in kind: no agent population is that size. Every flow
+//   check in engine/agent/scan.ts runs inside the same loop as the tool reader, so each sees
+//   exactly the files that loop read.
+//
+// That is the defect the rest of this file exists to catch, in the three rows that were boasting
+// about having published their population. A figure quoted from the corpus has to come from it.
+describe('a file count quoted from the corpus is the corpus’s', () => {
+  const corpus = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'corpus', 'expected.json'), 'utf8')) as {
+    repos: Array<{ name: string; checks: Array<{ command: string; expect: Record<string, number> }> }>;
+  };
+  const agentChecks = corpus.repos.flatMap((r) => r.checks.filter((c) => c.command === 'agent'));
+  const corpusFiles = agentChecks.reduce((n, c) => n + (c.expect.filesRead ?? 0), 0);
+  const group = (n: number) => n.toLocaleString('en-US');
+
+  it('re-derives every corpus-wide file total the agent rows quote', () => {
+    assert.ok(agentChecks.length > 0, 'there must be agent checks to sum, or this proves nothing');
+    // A sweep rather than three named rows: the next row to publish a population should not be
+    // able to publish a different one.
+    const quoting = MEASURED.filter((r) => r.command === 'agent' && /\*\*[\d,]+ (?:shipped )?files\*\*/.test(r.precision ?? ''));
+    assert.equal(quoting.length, 3, 'three agent rows publish a corpus-wide population; if that changed, this test needs to know');
+    for (const row of quoting) {
+      const said = /\*\*([\d,]+) (?:shipped )?files\*\*/.exec(row.precision ?? '')?.[1];
+      // One of the three counts this repository's own files too, and says so in the same sentence.
+      const ownToo = /and this repository|plus this repository/.test(row.precision ?? '');
+      const own = ownToo ? Number(/this repository’s own ([\d,]+)/.exec(row.precision ?? '')?.[1]?.replace(/,/g, '') ?? '-1') : 0;
+      assert.ok(!ownToo || own > 0, `${row.check} says it counts this repository's own files and does not say how many`);
+      assert.equal(
+        said,
+        group(corpusFiles + own),
+        `${row.check} says its zero covers ${said} files and the pinned agent checks sum to ${group(corpusFiles)}${ownToo ? ` (plus ${own} of this repository's)` : ''}. ` +
+          'A population published beside a zero is the part that makes the zero mean anything.',
+      );
+      // The corpus half is named inside the sentence wherever the total is not just the corpus, so
+      // a reader can see which number came from where.
+      if (ownToo) assert.match(row.precision ?? '', new RegExp(group(corpusFiles)), `${row.check} must name the corpus half, ${group(corpusFiles)}`);
+    }
+  });
+
+  it('says how many agent checks that total is spread over', () => {
+    for (const row of MEASURED.filter((r) => r.command === 'agent' && /agent checks/.test(r.precision ?? ''))) {
+      assert.match(
+        row.precision ?? '',
+        new RegExp(`${agentChecks.length} agent checks`),
+        `${row.check} must say the number of agent checks the corpus actually has (${agentChecks.length})`,
+      );
+    }
+  });
+});

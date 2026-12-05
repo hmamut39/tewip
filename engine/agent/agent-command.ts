@@ -9,7 +9,7 @@ import { type PromptFlow } from './prompt-flow.ts';
 import { flowSections } from './agent-flows-report.ts';
 import { configSection, type ConfigScan } from './claude-config.ts';
 import { coverageSection, type EvalEvidence, type ToolCoverage } from './tool-tests.ts';
-import { GUARD_MEANS, GUARD_PREVENTS, type Guard, type GuardKind } from './guards.ts';
+import { guardSection } from './guards-report.ts';
 import { changedSince, inventoryOf, renderInventory, type Inventory } from './inventory.ts';
 import { sharedNameSection } from './same-name.ts';
 import { delegationSection } from './delegation.ts';
@@ -194,22 +194,7 @@ export function renderAgent(scan: AgentScan, root: string): string {
 
   lines.push(...configSection(config));
 
-  lines.push('## What stands between them and the real world', '');
-  for (const kind of ['asks-a-person', 'dry-run', 'step-budget', 'tool-allow-list'] as GuardKind[]) {
-    const found = guards.find((g) => g.kind === kind);
-    // A gate whose answer is discarded makes this line say the opposite of what is true, so the
-    // line itself carries the contradiction rather than leaving it to a section further down. This
-    // is the sentence the ASI09 check was written for.
-    const cannotRefuse = kind === 'asks-a-person' && toothless.length > 0;
-    lines.push(
-      found && cannotRefuse
-        ? `- **${kind}** — found at ${found.file}:${found.line}, **and ${toothless.length} of the places this project asks a person cannot act on the answer.** See below.`
-        : found
-          ? `- **${kind}** — found at ${found.file}:${found.line}. ${GUARD_MEANS[kind]}.`
-          : `- **${kind}** — nothing found anywhere in this project. Without it: ${GUARD_PREVENTS[kind]}.`,
-    );
-  }
-  lines.push('');
+  lines.push(...guardSection(guards, toothless));
 
   if (emptyBudget) {
     lines.push(

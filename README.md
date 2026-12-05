@@ -50,9 +50,12 @@ stops clearing on the strength of it.
 here**, and the other two are deliberately not built with a number behind the decision rather than a
 shrug - [the table](#the-owasp-top-10-for-agentic-applications) is generated from the measured rows
 and held to them in both directions. It is measured on real agent code: the official MCP servers,
-browser-use, CrewAI and LangChain are pinned in [`corpus/expected.json`](corpus/expected.json) at a
-commit, with every number checked by hand, and each of those repositories found defects in the
-checks before it.
+browser-use, CrewAI, LangChain and two real multi-agent **applications** — GPT Researcher on a
+LangGraph state machine and MetaGPT on message-passing roles — are pinned in
+[`corpus/expected.json`](corpus/expected.json) at a commit, 11 agent checks over 20,436 files, with
+every number checked by hand. Each of those repositories found a defect in the checks before it,
+and the two applications are there because the corpus had one of them and the market is full of
+them.
 
 `--since` is the question worth asking of a bundle six weeks later: **is this agent allowed to do
 more than it was when we approved it, and did any answer get worse?** It names the row that moved
@@ -1627,8 +1630,12 @@ in a language this reads - and it says that, rather than calling the silence a c
   has no parameter binding to fall back on, so once the text is in the string the model cannot tell
   your instruction from theirs. Reported apart when the same function also hands the model tools,
   because that is the difference between a wrong answer and a tool call somebody else chose. On
-  1,691 files of real agent code: **zero findings**, which is the precision claim; recall is
-  measured against planted examples and said to be.
+  20,436 files of real agent code across twenty pinned repositories: **3 findings, and every one of
+  them checked by hand** — two in LangChain, whose own agent scratchpad formats a tool's observation
+  back into a `HumanMessage`, and one in MetaGPT, which joins the summaries of pages it fetched into
+  a prompt. That is the precision claim, and it used to read "1,691 files: zero findings" — written
+  once, never re-summed, and false in both halves by the time anyone looked. Recall is measured
+  against planted examples and said to be.
 - **Which of these tools anybody wrote a test about.** Not "does this project have tests" - every
   project has tests - but whether *this* tool is mentioned in any of them, and especially the ones
   that cannot be undone. A name too short or too common to look for is reported as undecidable

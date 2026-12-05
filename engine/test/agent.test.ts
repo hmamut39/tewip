@@ -17,7 +17,8 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { reachOf, toolsIn, type AgentTool } from '../agent/tools.ts';
 import { capabilitiesOf, trifectaIn } from '../agent/trifecta.ts';
-import { guardsIn } from '../agent/guards.ts';
+import { GUARD_MEANS, guardsIn } from '../agent/guards.ts';
+import { GUARD_KINDS, guardSection } from '../agent/guards-report.ts';
 import { memoryFlows } from '../agent/memory-flow.ts';
 import { agentDoors } from '../agent/agent-door.ts';
 import { blank, onAnImportLine } from '../agent/source-text.ts';
@@ -1937,5 +1938,72 @@ describe('a gate the work can get past does not clear the verdict', () => {
     const decision = judgeAgent(scan);
     assert.match(decision.headline, /the person wired into the graph can be routed around: the work reaches the end without `human`/);
     assert.doesNotMatch(decision.headline, /nothing here stops to ask a person/);
+  });
+});
+
+// Phase 261: four of the six guards were printed, and the no-tool branch printed none.
+//
+// Found by pinning MetaGPT - a 71.5k-star multi-agent framework whose tools are declared in a
+// shape this does not read, so it lands in the no-tool branch holding 32 guards. Every one was
+// discarded. And in the branch that did print them, the loop was a literal list of four kinds:
+// CrewAI's sandbox is measured, pinned as `sandboxed: 1`, and never reached a reader.
+describe('every guard kind reaches a reader', () => {
+  // The list is derived from GUARD_MEANS rather than written out, so a seventh kind cannot be added
+  // without appearing in the report. This is the test that makes that true rather than intended.
+  it('names every kind that is measured, found or not', () => {
+    const kinds = Object.keys(GUARD_MEANS) as Array<keyof typeof GUARD_MEANS>;
+    assert.equal(GUARD_KINDS.length, kinds.length, 'the printed list and the measured set are the same size');
+    for (const kind of kinds) assert.ok(GUARD_KINDS.includes(kind), `${kind} is measured and must be printed`);
+
+    const page = guardSection([], []).join(NL);
+    for (const kind of kinds) assert.match(page, new RegExp(`\\*\\*${kind}\\*\\*`), `${kind} must appear even when nothing was found`);
+  });
+
+  it('says what an absence costs, in the words of what it prevents', () => {
+    const page = guardSection([], []).join(NL);
+    assert.match(page, /\*\*sandboxed\*\* — nothing found anywhere in this project/);
+    assert.match(page, /a generated script reading a credential file/);
+    assert.match(page, /\*\*spend-cap\*\* — nothing found anywhere in this project/);
+    assert.match(page, /spends a month of budget in an afternoon/);
+  });
+
+  // "found at one place" about a project with twenty-five step ceilings is true and sized wrong.
+  it('sizes what it found rather than naming one of them', () => {
+    const one = [{ kind: 'spend-cap' as const, file: 'a.py', line: 3, evidence: 'max_budget = 10' }];
+    assert.match(guardSection(one, []).join(NL), /found at a\.py:3\. there is a ceiling on money/);
+
+    const two = [...one, { kind: 'spend-cap' as const, file: 'b.py', line: 4, evidence: 'max_budget = 10' }];
+    assert.match(guardSection(two, []).join(NL), /found at a\.py:3 and 1 other place\./);
+
+    const three = [...two, { kind: 'spend-cap' as const, file: 'c.py', line: 5, evidence: 'max_budget = 10' }];
+    assert.match(guardSection(three, []).join(NL), /found at a\.py:3 and 2 other places\./);
+  });
+
+  // The contradiction stays on the line that would otherwise read as reassurance.
+  it('still contradicts itself out loud when the gate cannot refuse', () => {
+    const asks = [{ kind: 'asks-a-person' as const, file: 'a.py', line: 9, evidence: 'input()' }];
+    const toothless = [{ file: 'a.py', line: 9, gate: 'confirm()', asked: null }];
+    assert.match(guardSection(asks, toothless as never).join(NL), /cannot act on the answer/);
+  });
+
+  // The branch where the guards are the only thing there is to say.
+  it('prints the guards when no tool was declared', () => {
+    const root = project({
+      'a.py': [
+        'class Team:',
+        '    def hire(self):',
+        '        self.cost_manager.max_budget = investment',
+        '',
+        'async def ask_human(self, question: str) -> str:',
+        '    return await self.ask(question)',
+      ].join(NL),
+    });
+    const scan = scanAgent(root);
+    assert.equal(scan.tools.length, 0, 'the fixture must declare no tool, or this proves nothing');
+    assert.ok(scan.guards.length > 0, 'and it must have guards to lose');
+    const page = renderAgent(scan, '.');
+    assert.match(page, /## What stands between them and the real world/);
+    assert.match(page, /\*\*asks-a-person\*\* — found at a\.py:5/);
+    assert.match(page, /\*\*spend-cap\*\* — found at a\.py:3/);
   });
 });

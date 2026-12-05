@@ -8,6 +8,7 @@
 import { configSection } from './claude-config.ts';
 import { delegationSection } from './delegation.ts';
 import { gateCoverSection } from './gate-covers.ts';
+import { guardSection } from './guards-report.ts';
 import { flowSections } from './agent-flows-report.ts';
 import { FRAMEWORKS_NOT_READ, FRAMEWORKS_READ } from './frameworks.ts';
 import { judgeAgent, verdictSection } from './agent-verdict.ts';
@@ -53,6 +54,13 @@ export function nothingFoundReport(scan: AgentScan): string {
       // project most likely to land here is exactly the one with the most to show.
       ...delegationSection(scan.delegation),
       ...gateCoverSection(scan.delegation),
+      // And the guards, which this branch threw away entirely until Phase 261. MetaGPT lands here
+      // - 528 files, no tool declaration this reads - holding **32** of them: four places that
+      // stop and wait for a person, twenty-five step ceilings and three spend caps. Every one was
+      // discarded, so a reader was told nothing about the controls a project does have, in the one
+      // branch where they are the only thing there is to say. Not one of the six kinds needs a tool
+      // declaration to exist.
+      ...guardSection(scan.guards, scan.toothless),
       ...flowSections(injections, executes, borrowed, poisoned, hangs, doors),
   ].join(NL);
 }

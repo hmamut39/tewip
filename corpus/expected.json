@@ -1226,6 +1226,43 @@
           "verified": "2026-12-05, Phase 258. Every number read by hand, and the numbers are the point rather than the achievement. **tools = 1 in 323 files.** The one is real and correctly read: `search_tool`, a `@tool`-decorated function inside `create_search_tool` in gpt_researcher/utils/tools.py. What it misses is the application. The eight agents are classes whose methods are wired as nodes in multi_agents/agents/orchestrator.py - `workflow.add_node(\"browser\", agents[\"research\"].run_initial_research)` and seven more - joined by `workflow.add_edge('browser', 'planner')` and conditional edges. None of that is a tool declaration, so none of it is read, and the verdict is **nothing-blocking** about a system that reads the open web and publishes a report. **The trifecta is reported broken and across the graph it is not.** `browser` reads whatever the web returns (untrusted input) and `publisher` writes the report out; by Tewip's reading there is one tool and it only reads, so the legs come back untrusted=1 private=0 can-send-out=0. That is a true statement about the declared tools and a false impression of the system. **A human-in-the-loop gate is in the graph and guards = 0 for asks-a-person.** multi_agents/agents/human.py is a node called `human` whose `review_plan` streams the plan to a person over a websocket and waits, behind `task.get(\"include_human_feedback\")`. It is a real gate. It is not `interrupt()` and not `human_input`, which are the shapes the guard check knows, so it is invisible. **guards = 6, all step-budget and all real**: `recursion_limit` 60 and 200 in deep_agents, `max_iterations` in query_processing and prompts. Flows are all zero, which for a researcher that puts fetched pages into prompts is the same blindness in another place: the fetch and the prompt are in different agents. This entry exists so the multi-agent work has a baseline that was measured before it, rather than a claim made after. **Amended 2026-12-05, Phase 259: agents = 11 and handoffs = 15, read for the first time.** Eight nodes and eleven handoffs in multi_agents/agents/orchestrator.py, and a second graph **inside** one of its nodes - multi_agents/agents/editor.py wires researcher -> reviewer -> reviser with its own entry point, which is a sub-graph running inside the `researcher` node of the outer one. Both read by hand from the source. The `human` node is now recognised as a gate that can refuse, because it is the source of a conditional edge whose branches go to `researcher` on accept and back to `planner` on revise - the ASI09 test applied to a graph rather than to a call. The verdict stays nothing-blocking, correctly: there is still only one declared tool and it only reads. **Amended 2026-12-05, Phase 260: gates-that-hold = 1, gates-routed-around = 0, local-handlers = 0.** Phase 259 called the `human` node a gate because its answer routes the work, which is the local half of the question; this is the other half, read by hand off orchestrator.py. There is exactly one route from the entry to the end - START -> browser -> planner -> human -> researcher -> writer -> fact_checker -> visualizer -> publisher -> END - and `human` is on it, so the gate cannot be walked around and the verdict stays nothing-blocking for a second reason rather than by luck. The `reviewer` node in editor.py is not counted either way: it has one branch out, so it does not route, and that graph declares no end. local-handlers = 0 is the number under \"the tool table is never per agent\": all eleven nodes register a handler of the form `agents[\"research\"].run_initial_research`, so not one handler has its body in the file that registers it, and which agent can act is not decidable here at all."
         }
       ]
+    },
+    {
+      "name": "metagpt",
+      "url": "https://github.com/FoundationAgents/MetaGPT.git",
+      "commit": "11cdf466d042aece04fc6cfd13b28e1a70341b1f",
+      "why": "The second multi-agent **application** in this corpus, and deliberately a different architecture from the first. GPT Researcher is a LangGraph state machine - nodes and edges, which Phase 259 learned to read. MetaGPT is pub/sub: a role declares what it *consumes* and what it *produces*, and nobody names an edge. 71.5k stars, \"The Multi-Agent Framework: First AI Software Company\". It is here because the corpus had one multi-agent application and the market is full of them, so every population this project measures for a delegation check was being measured against a sample of one.",
+      "checks": [
+        {
+          "command": "agent",
+          "expect": {
+            "filesRead": 528,
+            "tools": 0,
+            "injections": 1,
+            "borrowed": 0,
+            "poisoned": 0,
+            "executes": 0,
+            "toothless": 0,
+            "under-claims": 0,
+            "hangs": 0,
+            "distinct-tool-names": 0,
+            "shared-tool-names": 0,
+            "guards": 32,
+            "asks-a-person": 4,
+            "step-budget": 25,
+            "spend-cap": 3,
+            "agents": 0,
+            "handoffs": 0,
+            "local-handlers": 0,
+            "gates-that-hold": 0,
+            "gates-routed-around": 0,
+            "blockers": 0,
+            "verdict-cannot-say": 1,
+            "verdict-no-agent-found": 0
+          },
+          "verified": "2026-12-05, Phase 261. Every number read by hand, and the two zeros are the reason the entry exists. **tools = 0 in 528 files.** MetaGPT declares **50 tools** with `@register_tool(...)` - 49 of them under `metagpt/` - on Action classes and plain functions, for example `@register_tool(include_functions=[\"run\"])` above `class WriteDesign(Action)` in metagpt/actions/design_api.py:52. Not one shape this reads appears anywhere in the repository: grepped for `@tool`, `@function_tool`, `@mcp.tool`, `@ai_function`, `FunctionTool(`, `createTool(` and `input_schema` across every .py and .ts file and found nothing. So the zero is correct and it is a statement about this reader. **agents = 0 and handoffs = 0, with three decoys correctly declined.** There is no LangGraph here. The delegation is by message type: metagpt/roles/architect.py:49 does `self.set_actions([WriteDesign])` and architect.py:52 does `self._watch({WritePRD})`, while product_manager.py:45 produces `WritePRD` - so the Product Manager hands to the Architect and neither names the other. Eighteen classes subclass `Role` directly, with 27 `set_actions` and 14 `_watch` calls in shipped code. Separately, `add_node` does occur in three files and the Phase 259 reader declined all three, which is precision evidence on a repository it was never tuned against: metagpt/actions/action_graph.py:21 is `def add_node(self, node)`, a *definition* of MetaGPT's own graph class; visualize_mcts.py:147 is `graph.add_node(` on a drawing library with no string literal; rag/engines/simple.py has `add_nodes`, a different name, in a docstring and a llama_index call. **guards = 32 and all 32 are real**, which is the finding that fixed a defect rather than recording one. asks-a-person = 4: `async def human_review` at actions/action_node.py:665, `async def ask_human` at environment/mgx/mgx_env.py:64, the `\"RoleZero.ask_human\"` command registration at roles/di/role_zero.py:125, and the call `await role.rc.env.ask_human(...)` at strategy/thinking_command.py:86. spend-cap = 3: `self.cost_manager.max_budget = investment` at team.py:95, `max_budget: float = 10.0` at utils/cost_manager.py:31, and one in tools/libs/software_development.py:118 - MetaGPT’s `investment` ceiling, the thing it is known for. step-budget = 25, led by actions/action_node.py:425. **None of those 32 was printed before this phase**: the no-tool branch discarded the guard section entirely, and the branch that printed it looped over four of the six kinds, so `sandboxed` and `spend-cap` could not be reported anywhere. CrewAI’s sandbox was pinned as `sandboxed: 1` and had never reached a reader either. **injections = 1 and it is textbook.** metagpt/actions/research.py:282 joins the summaries of pages the agent fetched into `content` and formats them into `WEB_BROWSE_AND_SUMMARIZE_PROMPT`, then calls the model - outside text into a prompt in the same function, which is exactly OWASP ASI01. **The verdict is cannot-say, and that is the right answer.** Flows and guards were read and no tool declaration was, which is a fact about this reader rather than a finding about the project - and it is a better answer than the one GPT Researcher got in Phase 258, where the same blindness produced nothing-blocking."
+        }
+      ]
     }
   ]
 }

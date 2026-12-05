@@ -33,6 +33,7 @@ export const FRAMEWORKS_READ = [
  * somebody signs on the strength of a name mentioned somewhere else.
  */
 export const FRAMEWORKS_NOT_READ = [
+  'A multi-agent system wired as a graph. GPT Researcher orchestrates eight agents over LangGraph - browser, planner, human, researcher, writer, fact_checker, visualizer, publisher - and declares one tool, so this reads one tool. The nodes, the edges between them, and a human-in-the-loop step that is a node called `human` are all invisible to it.',
   'A plain function dropped into `tools=[...]`, which is how Google ADK is most often written: a `def` is not a tool declaration, and reading one as a tool because a list elsewhere names it means following a value across the file.',
   'A tool list assembled at run time, from a registry, a plugin folder or a configuration file.',
   'Low-code builders whose agents are not source at all - n8n, Dify, Langflow, Copilot Studio, Agentforce. There is no declaration in a repository to read.',

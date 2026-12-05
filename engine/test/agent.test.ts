@@ -1185,14 +1185,14 @@ describe('two tools, one name', () => {
 
   // The three numbers the ASI02 entry in confidence.ts publishes, re-derived.
   //
-  // That entry says 246 tools, 240 distinct names and six names used twice, and nothing checked
+  // That entry says 247 tools, 241 distinct names and six names used twice, and nothing checked
   // any of the three: the eight measured agent rows are re-derived by confidence-is-current.test.ts
   // from their `eval/*-recall.ts` harness, and ASI02 has no harness because it accuses nothing. So
   // the one row in that file arrived at by addition was the one row nobody could catch drifting -
   // and a counted README claim drifting is a defect this project has already found four times.
   // The addends are each pinned somewhere: the corpus pins its repositories, and the test above
   // pins this repository's own 18.
-  it('re-derives the 246 tools, 240 names and six pairs that the ASI02 entry publishes', () => {
+  it('re-derives the 247 tools, 241 names and six pairs that the ASI02 entry publishes', () => {
     const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'corpus', 'expected.json'), 'utf8')) as {
       repos: Array<{ checks: Array<{ command: string; expect: Record<string, number> }> }>;
     };

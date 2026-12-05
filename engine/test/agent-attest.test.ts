@@ -60,13 +60,29 @@ describe('the agent audit, sealed', () => {
       const names = AGENT_MEASURED.find((m) => m.from && row.decidedBy.includes(m.from));
       if (!names) {
         assert.equal(row.accuracy, null, `${row.question} names no harness, so it must carry no accuracy rather than a borrowed one`);
+        // A bare null is not good enough on a row that can fail a build. Found by reading four
+        // real bundles: every one had an unexplained null on the trifecta, which is one of the two
+        // rows carrying the exit code.
+        assert.ok(row.accuracyAbsent, `${row.question} publishes no figure and does not say why`);
         continue;
       }
+      assert.equal(row.accuracyAbsent, undefined, `${row.question} has a figure and should not also explain its absence`);
       assert.ok(row.accuracy, `${row.question} names ${names.from} and carries no accuracy`);
       assert.equal(row.accuracy?.from, names.from);
       assert.equal(row.accuracy?.recall, names.recall);
     }
     assert.ok(bundle.checks.some((c) => c.accuracy), 'at least one row has to resolve, or this test is checking nothing');
+  });
+
+  // The row this was written for: the trifecta carries the exit code and publishes no figure, so
+  // the bundle has to name what it does rest on.
+  it('says what a row with no figure rests on instead', () => {
+    const { bundle } = bundleFor({ 'a.ts': A_RISKY_TOOL });
+    const trifecta = bundle.checks.find((c) => c.question.includes('trifecta'));
+    assert.ok(trifecta, 'the trifecta row is one of the two that carry the exit code and has to be here');
+    assert.equal(trifecta?.carriesTheExitCode, true);
+    assert.equal(trifecta?.accuracy, null);
+    assert.match(String(trifecta?.accuracyAbsent), /grouping of the tool list/);
   });
 
   it('matches the right harness, not merely some harness', () => {

@@ -46,10 +46,20 @@ export interface AttestedCheck {
   carriesTheExitCode: boolean;
   /**
    * The published figures for the layer named in `decidedBy`, or null where that layer publishes
-   * none. Null is a real answer: the trifecta is read straight off the tool list and has no
-   * harness of its own, and saying so beats attaching somebody else's number to it.
+   * none. Null is a real answer: attaching somebody else's number would be worse.
    */
   accuracy: { recall: string; precision: string; from: string } | null;
+  /**
+   * Why this row publishes no figure, set only where `accuracy` is null.
+   *
+   * Found by reading four real bundles rather than by reasoning: every one of them had a bare
+   * `null` on the trifecta row - and that row is **one of the two that carry the exit code**. An
+   * artifact somebody signs cannot fail a build on a row and then say nothing about how good that
+   * row is. It still publishes no figure, because the trifecta is a grouping of the tool list and
+   * the capability classification under it has no harness of its own; what changes is that the
+   * bundle says which accuracy it does rest on instead of leaving a hole.
+   */
+  accuracyAbsent?: string;
 }
 
 export interface AgentAttestation {
@@ -111,6 +121,14 @@ export function accuracyFor(decidedBy: string): AttestedCheck['accuracy'] {
   return { recall: found.recall, precision: found.precision, from: found.from };
 }
 
+/** What a row with no figure of its own rests on instead. Keyed by what decided it. */
+export function accuracyAbsentFor(decidedBy: string): string {
+  if (decidedBy.includes('from the tool list')) {
+    return 'this row is a grouping of the tool list rather than a check of its own, so it rests on the accuracy of the tool reader in the first row and the capability classification under it, which has no harness of its own';
+  }
+  return 'the layer named here publishes no measured figure in confidence.ts';
+}
+
 /**
  * What this bundle will not vouch for.
  *
@@ -157,6 +175,7 @@ export function attestAgent(scan: AgentScan, decision: AgentDecision, root: stri
       decidedBy: c.decidedBy,
       carriesTheExitCode: Boolean(c.blocks),
       accuracy: accuracyFor(c.decidedBy),
+      ...(accuracyFor(c.decidedBy) ? {} : { accuracyAbsent: accuracyAbsentFor(c.decidedBy) }),
     })),
     blockers: decision.blockers,
     capabilities: { fingerprint: inventory.hash, count: inventory.capabilities.length },

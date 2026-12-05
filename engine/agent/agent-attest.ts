@@ -24,7 +24,7 @@ import { seal, type Seal } from '../attest/seal.ts';
 import { signingKey } from '../attest/attest.ts';
 import { AGENT_MEASURED } from '../evidence/confidence-agent.ts';
 import { inventoryOf, type Capability } from './inventory.ts';
-import { FRAMEWORKS_READ } from './tools.ts';
+import { FRAMEWORKS_READ } from './frameworks.ts';
 import type { AgentDecision, AgentVerdict } from './agent-verdict.ts';
 import type { AgentScan } from './scan.ts';
 

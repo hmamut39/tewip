@@ -27,6 +27,7 @@ import { renderAgent, scanAgent } from '../agent/agent-command.ts';
 import { runAgent } from '../agent/run-agent.ts';
 import { sharedNameSection, sharedNames } from '../agent/same-name.ts';
 import { canRefuse, judgeAgent, verdictSection } from '../agent/agent-verdict.ts';
+import { FRAMEWORKS_NOT_READ } from '../agent/frameworks.ts';
 import { NOT_MEASURED } from '../evidence/confidence.ts';
 
 const NL = String.fromCharCode(10);
@@ -495,6 +496,15 @@ describe('the report', () => {
     assert.match(page, /No tool definitions were found in 9 file/);
     assert.match(page, /not a finding that this agent has no tools/);
     assert.match(page, /MCP SDKs/);
+    // Phase 256. A list of frameworks is only honest if the gaps beside it are checkable too, so
+    // the report prints both. Sabotage found the second list going out with nothing testing it:
+    // emptying FRAMEWORKS_NOT_READ changed the report and the suite stayed green.
+    assert.match(page, /deliberately \*\*not\*\* read/, 'the gaps are published beside the list');
+    assert.match(page, /tools=\[\.\.\.\]/, 'including the commonest way Google ADK is written');
+    assert.ok(FRAMEWORKS_NOT_READ.length > 0, 'an empty list of gaps is a claim that there are none');
+    for (const gap of FRAMEWORKS_NOT_READ) {
+      assert.ok(page.includes(gap), `the report does not print this gap: ${gap.slice(0, 60)}`);
+    }
   });
 
   it('leads with the trifecta when all three legs are present', () => {

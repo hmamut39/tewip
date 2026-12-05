@@ -2,7 +2,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { CAPABILITY_MEANS, FRAMEWORKS_READ, IRREVERSIBLE, REACH_READS, trifectaIn, type AgentTool, type Capability, type Reach } from './tools.ts';
+import { CAPABILITY_MEANS, IRREVERSIBLE, REACH_READS, trifectaIn, type AgentTool, type Capability, type Reach } from './tools.ts';
+import { FRAMEWORKS_NOT_READ, FRAMEWORKS_READ } from './frameworks.ts';
 import { type PromptFlow } from './prompt-flow.ts';
 import { flowSections } from './agent-flows-report.ts';
 import { configSection, type ConfigScan } from './claude-config.ts';
@@ -76,9 +77,13 @@ export function renderAgent(scan: AgentScan, root: string): string {
       '',
       ...FRAMEWORKS_READ.map((f) => `- ${f}`),
       '',
-      'An agent built another way, or one whose tools are assembled at run time from a registry, is',
-      'invisible to this and is not reported as safe. Nothing here was sent anywhere; no model was',
-      'called.',
+      '',
+      'And these are deliberately **not** read, so this silence can be checked rather than trusted:',
+      '',
+      ...FRAMEWORKS_NOT_READ.map((f) => `- ${f}`),
+      '',
+      'An agent built in any other way is invisible to this and is not reported as safe. Nothing here',
+      'was sent anywhere; no model was called.',
       '',
       // Every flow finding used to be thrown away here, which is the defect this project keeps
       // finding in itself: a clean answer produced by having looked at nothing. The report said "no

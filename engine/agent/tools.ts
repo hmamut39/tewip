@@ -221,10 +221,24 @@ const A_TEMPLATE = /(?:^|[\\/])templates?[\\/]/i;
 export function toolsIn(file: string, text: string, blanked?: Blanked): AgentTool[] {
   if (A_TEMPLATE.test(file)) return [];
   const python = /\.py$/i.test(file);
-  const source = (blanked ?? blank(text, python)).code;
+  const parts = blanked ?? blank(text, python);
+  const source = parts.code;
   const found = new Map<string, AgentTool>();
   for (const { framework, re, resolve } of python ? PYTHON_SHAPES : JS_SHAPES) {
     for (const m of source.matchAll(re)) {
+      // A tool declaration is never *inside* a string literal.
+      //
+      // `code` keeps string contents, because a tool's name is a string and blanking them would
+      // lose every name. That is right, and it means a sentence **about** a tool shape reads
+      // exactly like the shape. Phase 256 caught it in this repository, in a line of this very
+      // file: `'the Claude Agent SDK (`tool("name", "description", schema)`...)'` is prose in the
+      // list of frameworks, and it was reported as a tool called `name`.
+      //
+      // `calls` is the same text with string contents blanked and every index preserved, so the
+      // two disagree at exactly the characters that live inside a string. Comparing one character
+      // is the whole check: a match that *starts* inside a string literal is prose.
+      const at = m.index ?? 0;
+      if (parts.calls[at] !== source[at]) continue;
       // Where the shape says so, group 1 is an identifier and the real name is the string a
       // `const` in this file holds. A name that cannot be resolved is not guessed at - the tool is
       // skipped, because an entry called `name` would be worse than no entry at all.
@@ -256,11 +270,3 @@ export function toolsIn(file: string, text: string, blanked?: Blanked): AgentToo
   return [...found.values()];
 }
 
-/** The frameworks this knows how to read, named in the report so the silence is not mistaken. */
-export const FRAMEWORKS_READ = [
-  'LangChain and LangGraph (`@tool`, `Tool(name=...)`, `DynamicStructuredTool`)',
-  'the MCP SDKs, Python and TypeScript (`@mcp.tool`, `server.tool(...)`)',
-  'the OpenAI Agents SDK (`@function_tool`) and OpenAI function calling',
-  'the Vercel AI SDK (`tool({ ... })`)',
-  "Anthropic's tool shape (`name` beside `input_schema`)",
-];

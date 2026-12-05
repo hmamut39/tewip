@@ -28,8 +28,17 @@ export interface Shape {
 
 export const PYTHON_SHAPES: Shape[] = [
   // LangChain / LangGraph: @tool("name") or a bare @tool above the function that names it.
-  { framework: 'LangChain @tool', re: /@tool\s*\(\s*["']([\w.-]+)["']/g },
-  { framework: 'LangChain @tool', re: /@tool(?:\s*\(\s*\))?\s*\n\s*(?:async\s+)?def\s+(\w+)/g },
+  // A bare `@tool`, which is **four frameworks** and not one.
+  //
+  // This said "LangChain @tool" until Phase 256, and that label is printed in the tool table and
+  // sealed into the attestation bundle. Measuring the six frameworks named in the market's own
+  // comparison charts found two of them already read by this entry: Strands writes `@tool` above a
+  // function, and the Claude Agent SDK's Python form is `@tool("name", "description", schema)`.
+  // Both were reported as LangChain, to a reader signing an audit of a project that does not use
+  // LangChain at all. The shape genuinely is shared, so the label says so rather than picking the
+  // most famous of the four.
+  { framework: '@tool("name") — LangChain, Claude Agent SDK, Strands', re: /@tool\s*\(\s*["']([\w.-]+)["']/g },
+  { framework: '@tool decorator — LangChain, Strands, Microsoft Agent Framework', re: /@tool(?:\s*\(\s*\))?\s*\n\s*(?:async\s+)?def\s+(\w+)/g },
   // MCP Python SDK, and FastMCP.
   { framework: 'MCP @tool', re: /@(?:mcp|server|app)\.tool\s*\(\s*(?:\)\s*)?\n\s*(?:async\s+)?def\s+(\w+)/g },
   { framework: 'MCP @tool', re: /@(?:mcp|server|app)\.tool\s*\(\s*name\s*=\s*["']([\w.-]+)["']/g },
@@ -38,6 +47,26 @@ export const PYTHON_SHAPES: Shape[] = [
   { framework: 'MCP @tool(name=Enum)', re: /@(?:mcp|server|app)\.tool\s*\(\s*name\s*=\s*([A-Za-z_]\w*(?:\.\w+){1,2})/g, resolve: true },
   // OpenAI Agents SDK.
   { framework: 'OpenAI @function_tool', re: /@function_tool(?:\s*\([^)]*\))?\s*\n\s*(?:async\s+)?def\s+(\w+)/g },
+  // Pydantic AI: `@agent.tool` when the function wants the run context, `@agent.tool_plain` when it
+  // does not. The receiver is whatever the user called their `Agent`, so it is not pinned to a name
+  // - and that is also why this sits *below* the MCP entries, which pin `mcp`, `server` and `app`:
+  // one declaration matched by two shapes keeps the first, so MCP keeps its own label.
+  { framework: 'Pydantic AI @agent.tool', re: /@\w+\.tool(?:_plain)?(?:\s*\(\s*\))?\s*\n\s*(?:async\s+)?def\s+(\w+)/g },
+  // Strands (AWS) and the Microsoft Agent Framework both let the decorator carry the name, which
+  // then overrides the function's own. Both documented as `@tool(name=...)` and
+  // `@ai_function(name=...)`.
+  { framework: '@tool(name=...) — Strands, Microsoft Agent Framework', re: /@(?:tool|ai_function)\s*\(\s*name\s*=\s*["']([\w.-]+)["']/g },
+  // The Microsoft Agent Framework's older decorator with no arguments, where the name is the
+  // function's. Its current documentation uses a bare `@tool`, which the entry at the top already
+  // reads; the two names appear in different pages of Microsoft's own docs, so both are here.
+  { framework: 'Microsoft Agent Framework @ai_function', re: /@ai_function(?:\s*\(\s*\))?\s*\n\s*(?:async\s+)?def\s+(\w+)/g },
+  // Google ADK wraps a plain function. The tool's name is the wrapped function's name.
+  //
+  // ADK's commoner form is a bare function dropped into `tools=[...]`, and that is **not** read:
+  // a plain `def` is not a tool declaration, and treating one as a tool because a list somewhere
+  // else mentions it would mean following a value across the file. FRAMEWORKS_READ says so rather
+  // than leaving the gap silent.
+  { framework: 'Google ADK FunctionTool', re: /(?:LongRunning)?FunctionTool\s*\(\s*func\s*=\s*(\w+)/g },
   // A class that subclasses a tool base and declares its name as a field. This is how CrewAI's
   // eighty tools are written, and how a LangChain `BaseTool` subclass is written, and Tewip read
   // none of them until Phase 241 - the largest single recall gap any corpus repository has found.
@@ -84,4 +113,17 @@ export const JS_SHAPES: Shape[] = [
   { framework: 'OpenAI function', re: /type\s*:\s*["']function["'][^}]{0,200}?name\s*:\s*["']([\w.-]+)["']/g },
   // LangChain JS.
   { framework: 'DynamicStructuredTool', re: /new\s+Dynamic(?:Structured)?Tool\s*\(\s*\{[^}]{0,200}?name\s*:\s*["']([\w.-]+)["']/g },
+  // Mastra: `createTool({ id, description, inputSchema, execute })`, assigned to an exported const.
+  //
+  // The `id` is the name recorded here, and Mastra's own documentation adds a wrinkle worth
+  // stating: what the model sees can instead be the key this tool is given in the agent's `tools`
+  // record, so `tools: { weatherTool }` presents it as `weatherTool` while `id` says
+  // `weather-tool`. The `id` is what the declaration itself says, and following the other would
+  // mean following a value into a different file.
+  { framework: 'Mastra createTool()', re: /createTool\s*\(\s*\{[^}]{0,300}?\bid\s*:\s*["']([\w.-]+)["']/g },
+  // The Claude Agent SDK, TypeScript: `tool("name", "description", schema, handler)`. Positional,
+  // which is what separates it from the Vercel AI SDK's `tool({ ... })` above - a name string
+  // followed by a description string. The Python form of the same SDK is `@tool("name", ...)`, and
+  // the bare decorator entry in PYTHON_SHAPES already reads it.
+  { framework: 'Claude Agent SDK tool()', re: /\btool\s*\(\s*["']([\w.-]+)["']\s*,\s*["']/g },
 ];

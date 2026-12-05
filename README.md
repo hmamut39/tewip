@@ -1319,7 +1319,7 @@ of them means anything:
 | `secure` | 0 credentials wrongly called actionable across 9 real projects | 20 of 20 credential shapes found |
 | `schema` | 0 false positives across 14 real projects | 15 of 15 harmful migrations named, 0 of 4 safe ones accused |
 | `access` | 0 barriers wrongly reported across 8 real projects | 11 of 11 documented failures noticed, 0 of 11 documented fixes accused |
-| `agent` | 0 invented tools | 10 of 10 tool shapes read, 0 of 4 decoys invented |
+| `agent` | 0 invented tools | 20 of 20 tool shapes read, 0 of 6 decoys invented |
 | `agent (the guards)` | 0 of 8 decoys counted as a gate, including a shop's price ceiling, a payments sandbox, a rate limit, and an option a project had **removed** - a key holding an empty string, which Tewip read as a sandbox protecting the machine | 19 of 20 documented gates found, across six kinds including a sandbox and a spend cap |
 | `agent (goal hijack)` | 0 of 4 turns wrongly escalated, including a user role, a HumanMessage and the words "design system" in prose | 5 of 5 system-prompt shapes named, across LangChain, OpenAI, the Anthropic and Vercel SDKs and the Agents SDK |
 | `agent (an interface others can reach)` | 0 of 5 decoys counted as a door, including a loopback bind, a plain web server, and a client reading somebody else's agent card | 5 of 5 exposed agent interfaces found, across the MCP SDK's two HTTP transports and A2A |
